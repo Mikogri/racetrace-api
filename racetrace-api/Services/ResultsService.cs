@@ -327,6 +327,25 @@ public sealed class ResultsService
         var allSplits = ExtractEmbeddedSplits(resultRows);
         DecorateGapMs(resultRows);
         DecorateLoadedTiming(resultRows, allSplits, timeView);
+        var fastestSectors =
+            timeView == TimingModeSectors
+                ? resultRows
+                    .SelectMany(result => (result.Array("sectors") ?? []).OfType<JsonObject>())
+                    .Where(sector => sector.Int("sector_time_ms") is > 0)
+                    .GroupBy(sector => sector.Int("split_index") ?? 0)
+                    .Select(group =>
+                        (
+                            Index: group.Key,
+                            Times: group
+                                .Select(sector => sector.Int("sector_time_ms")!.Value)
+                                .Order()
+                                .Take(2)
+                                .ToArray()
+                        )
+                    )
+                    .Where(sector => sector.Times.Length == 1 || sector.Times[0] < sector.Times[1])
+                    .ToDictionary(sector => sector.Index, sector => Seconds(sector.Times[0]))
+                : [];
 
         var filtered = ApplyPublicResultFilters(resultRows, queryString);
         var sorted = SortPublicResults(filtered, queryString, timeView);
@@ -340,20 +359,35 @@ public sealed class ResultsService
         var trackLengthM = round?.Object("tracks")?.Decimal("length_m");
         var regularItems = pageResults
             .Select(result =>
-                ToPublicResult(
+            {
+                var item = ToPublicResult(
                     result,
                     timeView,
                     canonicalPositions.GetValueOrDefault(result.String("id") ?? string.Empty),
                     trackLengthM
-                ) with
+                );
+                return item with
                 {
+                    Times =
+                        fastestSectors.Count == 0
+                            ? item.Times
+                            : item
+                                .Times.Select(time =>
+                                    time with
+                                    {
+                                        IsFastestSector =
+                                            fastestSectors.TryGetValue(time.Index, out var best)
+                                            && time.Time == best,
+                                    }
+                                )
+                                .ToArray(),
                     SessionType = bestOnly
                         ? PublicApiCodes.ToPublicSessionType(
                             result.Object("sessions")?.String("session_type")
                         )
                         : null,
-                }
-            )
+                };
+            })
             .ToArray();
         var perfectRun = BuildPerfectRun(resultRows, allSplits, timeView, trackLengthM);
         var items =

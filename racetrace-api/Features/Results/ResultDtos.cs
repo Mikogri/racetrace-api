@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 
 namespace RaceTrace.Api.Models;
 
@@ -24,6 +25,9 @@ public sealed record ResultTimeDto(
 )
 {
     public decimal? GapToBest => GapToLeader;
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsFastestSector { get; init; }
 }
 
 public sealed record SessionResultDto(
