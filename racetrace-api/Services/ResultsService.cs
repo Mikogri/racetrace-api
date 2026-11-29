@@ -327,25 +327,25 @@ public sealed class ResultsService
         var allSplits = ExtractEmbeddedSplits(resultRows);
         DecorateGapMs(resultRows);
         DecorateLoadedTiming(resultRows, allSplits, timeView);
-        var fastestSectors =
-            timeView == TimingModeSectors
-                ? resultRows
-                    .SelectMany(result => (result.Array("sectors") ?? []).OfType<JsonObject>())
-                    .Where(sector => sector.Int("sector_time_ms") is > 0)
-                    .GroupBy(sector => sector.Int("split_index") ?? 0)
-                    .Select(group =>
-                        (
-                            Index: group.Key,
-                            Times: group
-                                .Select(sector => sector.Int("sector_time_ms")!.Value)
-                                .Order()
-                                .Take(2)
-                                .ToArray()
-                        )
-                    )
-                    .Where(sector => sector.Times.Length == 1 || sector.Times[0] < sector.Times[1])
-                    .ToDictionary(sector => sector.Index, sector => Seconds(sector.Times[0]))
-                : [];
+        // Outright fastest time per sector (or per split in split view) across the whole session,
+        // not just this page; a tie for the best time marks nobody.
+        var timeField = timeView == TimingModeSectors ? "sector_time_ms" : "race_time_ms";
+        var fastestSectors = resultRows
+            .SelectMany(result => (result.Array(timeView) ?? []).OfType<JsonObject>())
+            .Where(timing => timing.Int(timeField) is > 0)
+            .GroupBy(timing => timing.Int("split_index") ?? 0)
+            .Select(group =>
+                (
+                    Index: group.Key,
+                    Times: group
+                        .Select(timing => timing.Int(timeField)!.Value)
+                        .Order()
+                        .Take(2)
+                        .ToArray()
+                )
+            )
+            .Where(timing => timing.Times.Length == 1 || timing.Times[0] < timing.Times[1])
+            .ToDictionary(timing => timing.Index, timing => Seconds(timing.Times[0]));
 
         var filtered = ApplyPublicResultFilters(resultRows, queryString);
         var sorted = SortPublicResults(filtered, queryString, timeView);

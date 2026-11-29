@@ -26,6 +26,7 @@ public sealed record ResultTimeDto(
 {
     public decimal? GapToBest => GapToLeader;
 
+    /// <summary>True for the outright fastest time at this index in the session: the fastest sector in sector view, the fastest split in split view.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool IsFastestSector { get; init; }
 }
