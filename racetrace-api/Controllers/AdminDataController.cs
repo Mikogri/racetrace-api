@@ -50,6 +50,28 @@ public sealed class AdminDataController : ControllerBase
         );
     }
 
+    [HttpGet("riders/{riderId:long}/card")]
+    [ProducesResponseType(typeof(RiderCardEditorDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetRiderCard(
+        string riderId,
+        CancellationToken cancellationToken
+    )
+    {
+        return Ok(await _adminData.GetRiderCardAsync(riderId, cancellationToken));
+    }
+
+    [HttpPut("riders/{riderId:long}/card")]
+    [ProducesResponseType(typeof(RiderCardDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> SaveRiderCard(
+        string riderId,
+        RiderCardDto card,
+        CancellationToken cancellationToken
+    )
+    {
+        await _adminData.SaveRiderCardAsync(riderId, card, cancellationToken);
+        return Ok(card);
+    }
+
     [HttpPatch("{resource}/{id:long}")]
     [ProducesResponseType(typeof(System.Text.Json.Nodes.JsonObject), StatusCodes.Status200OK)]
     public async Task<IActionResult> Update(

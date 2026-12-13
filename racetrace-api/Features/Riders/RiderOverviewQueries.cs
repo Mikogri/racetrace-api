@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using RaceTrace.Api.Features.Metrics;
 using RaceTrace.Api.Features.Riders;
@@ -42,6 +43,7 @@ internal sealed class RiderOverviewQueries(
         CancellationToken cancellationToken
     ) => GetPublicStatisticsCoreAsync(riderId, queryString, cancellationToken, null, null);
 
+    /// <summary>Combines snapshot metrics with current rider presentation and computes profile statistics for the selected range.</summary>
     private async Task<RiderStatisticsDto> GetPublicStatisticsCoreAsync(
         string riderId,
         IQueryCollection queryString,
@@ -65,15 +67,16 @@ internal sealed class RiderOverviewQueries(
             suppliedSnapshot
             ?? await _ranking.BuildSnapshotAsync(context, cancellationToken, riderId: riderId);
         var currentPresentation = await currentPresentationTask;
+        var rider = currentPresentation.Rider;
+        var card = rider.Object("rider_card")?.Deserialize<RiderCardDto>(JsonSerializerOptions.Web);
         var riderRow = snapshot.Rows.FirstOrDefault(row =>
             string.Equals(row.String("rider_id"), riderId, StringComparison.OrdinalIgnoreCase)
         );
         if (riderRow is null)
         {
-            return EmptyPublicStatistics(riderId, currentPresentation);
+            return EmptyPublicStatistics(riderId, currentPresentation) with { RiderCard = card };
         }
 
-        var rider = currentPresentation.Rider;
         var riderResults = snapshot
             .Results.Where(result =>
                 string.Equals(
@@ -275,9 +278,13 @@ internal sealed class RiderOverviewQueries(
             AverageSeconds(
                 riderResults.Where(IsCompleted).Select(result => result.Int("race_time_ms"))
             )
-        );
+        )
+        {
+            RiderCard = card,
+        };
     }
 
+    /// <summary>Assembles profile statistics, results, tracks, team history and charts from a shared rider snapshot.</summary>
     public async Task<RiderOverviewDto> GetOverviewAsync(
         string riderId,
         IQueryCollection queryString,
@@ -385,6 +392,7 @@ internal sealed class RiderOverviewQueries(
         return new QueryCollection(values);
     }
 
+    /// <summary>Loads the rider and latest known team, resolving age and current category using today's date.</summary>
     private async Task<CurrentRiderPresentation> GetCurrentPresentationAsync(
         string riderId,
         CancellationToken cancellationToken,
@@ -394,6 +402,7 @@ internal sealed class RiderOverviewQueries(
         var riderTask = _domainQueries.FindByIdAsync(
             "riders",
             riderId,
+            select: DomainQueryService.RiderSelect + ",rider_card",
             cancellationToken: cancellationToken
         );
         var teamHistoryTask =

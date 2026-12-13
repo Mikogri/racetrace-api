@@ -185,6 +185,61 @@ public sealed class AdminDataService
         return resources;
     }
 
+    public async Task<RiderCardEditorDto> GetRiderCardAsync(
+        string riderId,
+        CancellationToken cancellationToken
+    )
+    {
+        EnsurePositiveId(riderId, "rider_id");
+        var rider = await _supabase.GetSingleAsync(
+            new SupabaseQuery("riders").Select("rider_card").Filter("id", "eq", riderId),
+            SupabaseRole.Service,
+            cancellationToken
+        );
+        if (rider is null)
+        {
+            throw new ApiException(
+                StatusCodes.Status404NotFound,
+                "RIDER_NOT_FOUND",
+                "Rider was not found."
+            );
+        }
+
+        return new RiderCardEditorDto(
+            rider.Object("rider_card")?.Deserialize<RiderCardDto>(JsonSerializerOptions.Web)
+        );
+    }
+
+    public async Task SaveRiderCardAsync(
+        string riderId,
+        RiderCardDto card,
+        CancellationToken cancellationToken
+    )
+    {
+        EnsurePositiveId(riderId, "rider_id");
+        var updated = await _supabase.PatchAsync(
+            "riders",
+            new JsonObject
+            {
+                ["rider_card"] = System.Text.Json.JsonSerializer.SerializeToNode(
+                    card,
+                    System.Text.Json.JsonSerializerOptions.Web
+                ),
+            },
+            new SupabaseQuery("riders").Filter("id", "eq", riderId),
+            SupabaseRole.Service,
+            cancellationToken
+        );
+        if (updated.Count == 0)
+        {
+            throw new ApiException(
+                StatusCodes.Status404NotFound,
+                "RIDER_NOT_FOUND",
+                "Rider was not found."
+            );
+        }
+    }
+
     public Task<JsonObject> UpdateRiderAsync(
         string riderId,
         JsonObject? requestedPatch,

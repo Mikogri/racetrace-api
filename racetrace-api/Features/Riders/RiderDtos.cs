@@ -1,4 +1,6 @@
+using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 
 namespace RaceTrace.Api.Models;
 
@@ -26,6 +28,19 @@ public sealed record SpeedGroupDto(decimal? TopSpeed, decimal? AverageSpeed);
 public sealed record RiderSpeedDto(SpeedGroupDto Qualification, SpeedGroupDto Final);
 
 public sealed record AverageSectorTimeDto(int SectorIndex, decimal AverageTime, int SamplesCount);
+
+public sealed record RiderCardDto(
+    [property: JsonRequired] [param: Range(0, 100)] int Aggression,
+    [property: JsonRequired] [param: Range(0, 100)] int Physicality,
+    [property: JsonRequired] [param: Range(0, 100)] int Composure,
+    [property: JsonRequired] [param: Range(0, 100)] int Technique,
+    [property: JsonRequired] [param: Range(0, 100)] int Speed,
+    [property: JsonRequired] [param: Range(0, 100)] int Racecraft,
+    [property: JsonRequired] [param: Range(1, 5)] int Skills,
+    [param: Range(0, 100)] int? Overall = null
+);
+
+public sealed record RiderCardEditorDto(RiderCardDto? Card);
 
 public sealed record RiderStatisticsDto(
     long RiderId,
@@ -69,7 +84,10 @@ public sealed record RiderStatisticsDto(
     decimal? AverageFinalPosition,
     IReadOnlyList<AverageSectorTimeDto> AverageSectorTimes,
     decimal? AverageFinishTime
-);
+)
+{
+    public RiderCardDto? RiderCard { get; init; }
+}
 
 public sealed record RiderRoundResultDto(
     long RoundId,
