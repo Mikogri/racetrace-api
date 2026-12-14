@@ -36,9 +36,19 @@ public sealed record RiderCardDto(
     [property: JsonRequired] [param: Range(0, 100)] int Technique,
     [property: JsonRequired] [param: Range(0, 100)] int Speed,
     [property: JsonRequired] [param: Range(0, 100)] int Racecraft,
-    [property: JsonRequired] [param: Range(1, 5)] int Skills,
+    [property: JsonRequired] [param: Range(1.0, 5.0)] decimal Skills,
     [param: Range(0, 100)] int? Overall = null
-);
+) : IValidatableObject
+{
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        if (Skills is >= 1 and <= 5 && Skills % 0.5m != 0)
+            yield return new ValidationResult(
+                "Skills must use half-star increments.",
+                [nameof(Skills)]
+            );
+    }
+}
 
 public sealed record RiderCardEditorDto(RiderCardDto? Card);
 

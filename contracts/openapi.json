@@ -4097,8 +4097,8 @@
             "type": "integer"
           },
           "skills": {
-            "format": "int32",
-            "type": "integer"
+            "format": "double",
+            "type": "number"
           },
           "speed": {
             "format": "int32",
