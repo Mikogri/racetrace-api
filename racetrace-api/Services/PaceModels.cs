@@ -26,7 +26,8 @@ internal sealed record PaceRiderRun(
 internal sealed record PaceSessionData(
     PaceSessionType SessionType,
     IReadOnlyList<PaceRiderRun> Runs,
-    int? CompetitionClassPriority = null
+    int? CompetitionClassPriority = null,
+    string? CourseKey = null
 );
 
 internal sealed record PaceFieldSummary(
@@ -143,7 +144,7 @@ internal sealed record RiderPaceResult(
     string ConfidenceStatus = "Low"
 );
 
-internal sealed record WeightedScore(double Score, double Weight);
+internal sealed record WeightedScore(double Score, double Weight, bool IsDisqualification = false);
 
 internal sealed record WeightedPace(double Pace, double Weight);
 

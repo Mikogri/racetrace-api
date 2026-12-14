@@ -32,6 +32,8 @@ internal sealed class IncidentDetectionOptions
 // Existing defaults relocated verbatim. Override objects remain supported by calculators.
 internal sealed class SessionWeightOptions
 {
+    internal const double DisqualificationPenaltyWeight = 0.75;
+
     // Effective round-impact weights used by Pace, Consistency and ResultScore.
     // No additional per-stage multipliers are applied later in the pipeline.
     public double Final { get; init; } = 4.0;

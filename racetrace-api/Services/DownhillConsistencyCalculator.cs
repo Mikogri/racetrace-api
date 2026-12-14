@@ -231,7 +231,19 @@ internal sealed partial class DownhillConsistencyCalculator
             .Where(group => group.Any(run => !IsIgnoredSportingStatus(run.Status)))
             .Select(group => group.ToArray())
             .ToArray();
-        var incidentReliability = CalculateIncidentReliability(relevantRuns);
+        var disqualifications = officialRuns
+            .Where(run => DownhillPaceCalculator.IsDisqualified(run.Status))
+            .GroupBy(run =>
+                (
+                    run.CourseKey,
+                    Stage: DownhillPaceCalculator.IsQualifyingSessionType(run.SessionType)
+                        ? PaceSessionType.Qualifying
+                        : run.SessionType
+                )
+            )
+            .Select(group => group.Key.Stage)
+            .ToArray();
+        var incidentReliability = CalculateIncidentReliability(relevantRuns, disqualifications);
         var (finalQualification, qualificationQuality) = CalculateQualification(eventGroups);
         var positionRepeatability = CalculatePositionRepeatability(relevantRuns);
         var consistency =
@@ -262,35 +274,40 @@ internal sealed partial class DownhillConsistencyCalculator
         };
     }
 
-    private double CalculateIncidentReliability(ConsistencyRunInput[] runs)
+    private double CalculateIncidentReliability(
+        ConsistencyRunInput[] runs,
+        PaceSessionType[] disqualifications
+    )
     {
         if (runs.Length == 0)
         {
             return 0;
         }
 
-        var allRunReliability = IncidentReliabilityScore(runs);
+        var allRunReliability = IncidentReliabilityScore(runs, disqualifications.Length);
         var finalRuns = runs.Where(run => run.SessionType == PaceSessionType.Final).ToArray();
-        if (finalRuns.Length == 0)
+        var finalDisqualifications = disqualifications.Count(stage =>
+            stage == PaceSessionType.Final
+        );
+        if (finalRuns.Length == 0 && finalDisqualifications == 0)
         {
             return allRunReliability;
         }
 
-        var finalReliability = IncidentReliabilityScore(finalRuns);
+        var finalReliability = IncidentReliabilityScore(finalRuns, finalDisqualifications);
         return _options.FinalIncidentReliabilityShare * finalReliability
             + (1.0 - _options.FinalIncidentReliabilityShare) * allRunReliability;
     }
 
-    private double IncidentReliabilityScore(ConsistencyRunInput[] runs)
+    private double IncidentReliabilityScore(ConsistencyRunInput[] runs, int disqualifications)
     {
-        var incidentCount = runs.Count(IsIncidentRun);
-        var cleanRate = 1.0 - incidentCount / (runs.Length + _options.IncidentToleranceRuns);
+        var penalty = disqualifications * SessionWeightOptions.DisqualificationPenaltyWeight;
+        var incidentCount = runs.Count(IsIncidentRun) + penalty;
+        var evidence = runs.Length + penalty + _options.IncidentToleranceRuns;
+        var cleanRate = 1.0 - incidentCount / evidence;
         var baseReliability =
             100.0 * Math.Pow(Clamp(cleanRate, 0, 1), _options.IncidentRateExponent);
-        var repeatedIncidentRate =
-            incidentCount <= 1
-                ? 0
-                : (incidentCount - 1.0) / (runs.Length + _options.IncidentToleranceRuns);
+        var repeatedIncidentRate = incidentCount <= 1 ? 0 : (incidentCount - 1.0) / evidence;
         var repeatedIncidentPenalty =
             _options.MaximumRepeatedIncidentPenalty
             * Math.Pow(repeatedIncidentRate, _options.RepeatedIncidentPenaltyExponent);

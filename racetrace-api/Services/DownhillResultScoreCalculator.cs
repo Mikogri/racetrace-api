@@ -9,7 +9,8 @@ internal sealed record PreparedResultScoreSession(
     PaceSessionType SessionType,
     int? CompetitionClassPriority,
     ILookup<string, PaceRiderRun> Runs,
-    int ClassifiedFieldSize
+    int ClassifiedFieldSize,
+    string? CourseKey
 );
 
 internal sealed class DownhillResultScoreCalculator
@@ -49,6 +50,7 @@ internal sealed class DownhillResultScoreCalculator
             sessions.Select(session =>
                 (
                     session.SessionType,
+                    session.CourseKey,
                     BuildSessionScore(riderId, session, competitionClassWeighting)
                 )
             )
@@ -63,6 +65,7 @@ internal sealed class DownhillResultScoreCalculator
             sessions.Select(session =>
                 (
                     session.SessionType,
+                    session.CourseKey,
                     BuildSessionScore(riderId, session, competitionClassWeighting)
                 )
             )
@@ -70,19 +73,54 @@ internal sealed class DownhillResultScoreCalculator
 
     public RiderResultScore Calculate(
         IEnumerable<PacePrecomputedSessionData> sessions,
-        CompetitionClassWeighting? competitionClassWeighting = null
+        CompetitionClassWeighting? competitionClassWeighting = null,
+        IEnumerable<ConsistencyRunInput>? disqualifications = null
     ) =>
         Aggregate(
-            sessions.Select(session =>
-                (session.SessionType, BuildSessionScore(session, competitionClassWeighting))
-            )
+            sessions
+                .Select(session =>
+                    (
+                        session.SessionType,
+                        (string?)session.CourseKey,
+                        BuildSessionScore(session, competitionClassWeighting)
+                    )
+                )
+                .Concat(
+                    (disqualifications ?? [])
+                        .Where(run => DownhillPaceCalculator.IsDisqualified(run.Status))
+                        .Select(run =>
+                            (
+                                run.SessionType,
+                                (string?)run.CourseKey,
+                                (WeightedScore?)DisqualificationScore(
+                                    _sessionWeights.GetWeight(run.SessionType)
+                                        * (
+                                            competitionClassWeighting?.GetWeight(
+                                                run.CompetitionClassPriority
+                                            ) ?? 1.0
+                                        )
+                                )
+                            )
+                        )
+                )
         );
 
     private RiderResultScore Aggregate(
-        IEnumerable<(PaceSessionType SessionType, WeightedScore? Score)> scores
+        IEnumerable<(PaceSessionType SessionType, string? CourseKey, WeightedScore? Score)> scores
     )
     {
-        var sessions = scores.Where(item => item.Score is { Weight: > 0 }).ToArray();
+        var penalizedQualifyingRounds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var sessions = scores
+            .Where(item =>
+                item.Score is { Weight: > 0 }
+                && (
+                    !item.Score.IsDisqualification
+                    || !DownhillPaceCalculator.IsQualifyingSessionType(item.SessionType)
+                    || string.IsNullOrEmpty(item.CourseKey)
+                    || penalizedQualifyingRounds.Add(item.CourseKey)
+                )
+            )
+            .ToArray();
         if (sessions.Length == 0)
             return new(null, 0, 0);
 
@@ -118,7 +156,8 @@ internal sealed class DownhillResultScoreCalculator
             session.SessionType,
             session.CompetitionClassPriority,
             runs,
-            runs.Count(group => group.Any(IsClassifiedForScore))
+            runs.Count(group => group.Any(IsClassifiedForScore)),
+            session.CourseKey
         );
     }
 
@@ -174,6 +213,12 @@ internal sealed class DownhillResultScoreCalculator
         if (riderRun is null || IsIgnoredStatus(riderRun.Status))
             return null;
 
+        var weight =
+            sessionWeight
+            * (competitionClassWeighting?.GetWeight(session.CompetitionClassPriority) ?? 1.0);
+        if (DownhillPaceCalculator.IsDisqualified(riderRun.Status))
+            return DisqualificationScore(weight);
+
         var classifiedRiders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         int? rank = null;
         foreach (var run in session.Runs)
@@ -186,9 +231,6 @@ internal sealed class DownhillResultScoreCalculator
         if (classifiedRiders.Count < 2)
             return null;
 
-        var weight =
-            sessionWeight
-            * (competitionClassWeighting?.GetWeight(session.CompetitionClassPriority) ?? 1.0);
         if (IsDidNotFinish(riderRun.Status))
             return new WeightedScore(0, weight);
         if (rank is not { } finishRank || finishRank > classifiedRiders.Count)
@@ -218,12 +260,13 @@ internal sealed class DownhillResultScoreCalculator
             return null;
         }
 
-        if (session.ClassifiedFieldSize < 2)
-            return null;
-
         var weight =
             sessionWeight
             * (competitionClassWeighting?.GetWeight(session.CompetitionClassPriority) ?? 1.0);
+        if (DownhillPaceCalculator.IsDisqualified(riderRun.Status))
+            return DisqualificationScore(weight);
+        if (session.ClassifiedFieldSize < 2)
+            return null;
         if (IsDidNotFinish(riderRun.Status))
         {
             return new WeightedScore(0, weight);
@@ -244,11 +287,7 @@ internal sealed class DownhillResultScoreCalculator
     )
     {
         var sessionWeight = _sessionWeights.GetWeight(session.SessionType);
-        if (
-            sessionWeight <= 0
-            || session.ClassifiedFieldSize < 2
-            || IsIgnoredStatus(session.Run.Status)
-        )
+        if (sessionWeight <= 0 || IsIgnoredStatus(session.Run.Status))
         {
             return null;
         }
@@ -256,6 +295,10 @@ internal sealed class DownhillResultScoreCalculator
         var weight =
             sessionWeight
             * (competitionClassWeighting?.GetWeight(session.CompetitionClassPriority) ?? 1.0);
+        if (DownhillPaceCalculator.IsDisqualified(session.Run.Status))
+            return DisqualificationScore(weight);
+        if (session.ClassifiedFieldSize < 2)
+            return null;
         if (IsDidNotFinish(session.Run.Status))
         {
             return new WeightedScore(0, weight);
@@ -275,9 +318,15 @@ internal sealed class DownhillResultScoreCalculator
 
     private static bool IsIgnoredStatus(string? status)
     {
-        return string.Equals(status?.Trim(), "DNS", StringComparison.OrdinalIgnoreCase)
-            || DownhillPaceCalculator.IsDisqualified(status);
+        return string.Equals(status?.Trim(), "DNS", StringComparison.OrdinalIgnoreCase);
     }
+
+    private static WeightedScore DisqualificationScore(double weight) =>
+        new(
+            0,
+            weight * SessionWeightOptions.DisqualificationPenaltyWeight,
+            IsDisqualification: true
+        );
 
     private static bool IsDidNotFinish(string? status)
     {

@@ -42,12 +42,12 @@ public sealed class AlgorithmCatalog(IReadOnlyDictionary<string, AlgorithmDefini
                     ["incidents", "session-weights", "class-weights"]
                 ),
                 ["consistency"] = new(
-                    "1.0.1",
+                    "1.1.0",
                     AlgorithmConfiguration.Consistency,
                     ["pace", "session-weights", "class-weights"]
                 ),
                 ["result-score"] = new(
-                    "1.0.0",
+                    "1.1.0",
                     AlgorithmConfiguration.ResultScore,
                     ["session-weights", "class-weights"]
                 ),

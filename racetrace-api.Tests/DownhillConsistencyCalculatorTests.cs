@@ -135,19 +135,45 @@ public sealed class DownhillConsistencyCalculatorTests
     }
 
     [Fact]
-    public void DsqAndDnsAreIgnoredAsSportingConsistencyEvidence()
+    public void DsqPenalizesReliabilityLessThanDnfWithoutUsingItsPosition()
     {
         var calculator = new DownhillConsistencyCalculator();
         var baselineRuns = Weekend("a", 4).Concat(Weekend("b", 5)).ToArray();
         var baseline = calculator.Calculate(baselineRuns);
-        var withIgnoredStatuses = calculator.Calculate([
+        var dsq = calculator.Calculate([
             .. baselineRuns,
-            Run("c-dsq", "c", PaceSessionType.Final, null, status: "DSQ"),
+            Run("c-dsq", "c", PaceSessionType.Final, 1, status: "DSQ"),
             Run("d-dns", "d", PaceSessionType.Final, null, status: "DNS"),
         ]);
+        var dnf = calculator.Calculate([
+            .. baselineRuns,
+            Run("c-dnf", "c", PaceSessionType.Final, null, status: "DNF"),
+        ]);
 
-        Assert.Equal(baseline.Consistency, withIgnoredStatuses.Consistency);
-        Assert.Equal(baseline.UsedRuns, withIgnoredStatuses.UsedRuns);
+        Assert.True(dsq.IncidentReliability < baseline.IncidentReliability);
+        Assert.True(dsq.IncidentReliability > dnf.IncidentReliability);
+        Assert.True(dsq.Consistency < baseline.Consistency);
+        Assert.Equal(baseline.UsedRuns, dsq.UsedRuns);
+        Assert.Equal(baseline.PositionRepeatability, dsq.PositionRepeatability);
+        Assert.Equal(baseline.FinalQualification, dsq.FinalQualification);
+    }
+
+    [Fact]
+    public void QualifyingDsqIsCountedOnlyOnceInARound()
+    {
+        var calculator = new DownhillConsistencyCalculator();
+        ConsistencyRunInput[] runs =
+        [
+            .. Weekend("a", 4),
+            Run("b-q1", "b", PaceSessionType.Qualifying1, null, status: "DSQ"),
+        ];
+        var one = calculator.Calculate(runs);
+        var two = calculator.Calculate([
+            .. runs,
+            Run("b-q2", "b", PaceSessionType.Qualifying2, null, status: "DSQ"),
+        ]);
+
+        Assert.Equal(one.Consistency, two.Consistency);
     }
 
     [Fact]

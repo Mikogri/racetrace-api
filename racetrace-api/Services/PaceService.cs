@@ -337,7 +337,8 @@ public sealed class PaceService
                 var paceSession = new PaceSessionData(
                     ParseSessionType(session?.String("session_type"), session?.String("name")),
                     runs,
-                    CompetitionClassPriority(session)
+                    CompetitionClassPriority(session),
+                    BuildCourseKey(sessionGroup.First())
                 );
                 paceSessions[sessionIndex] = paceSession;
                 paceResultsBySession[sessionIndex] = _paceCalculator.CalculateSession(paceSession);
@@ -654,8 +655,8 @@ public sealed class PaceService
                         HasIncident: pair.Second.IncidentSectorIndex.HasValue
                     );
                 })
-                // A DSQ final still proves qualification. Exclude its performance,
-                // not its official entry, just as the raw-data path does.
+                // DSQ is not part of Pace, but the official entry is needed for the
+                // sporting penalty and for recognizing qualification to a final.
                 .Concat(
                     riderResults
                         .Where(result =>
@@ -669,6 +670,7 @@ public sealed class PaceService
                                 result.Session?.String("name")
                             ),
                             [],
+                            CompetitionClassPriority: CompetitionClassPriority(result.Session),
                             Status: result.String("status")
                         ))
                 )
@@ -679,7 +681,7 @@ public sealed class PaceService
             output[riderId] = ToMetric(
                 _paceCalculator.CalculatePace(riderId, sessionPaceResults, availableFinals),
                 _consistencyCalculator.Calculate(consistencyRuns),
-                _resultScoreCalculator.Calculate(riderSessions),
+                _resultScoreCalculator.Calculate(riderSessions, disqualifications: consistencyRuns),
                 _paceCalculator.CalculatePace(
                     riderId,
                     sessionPaceResults,
@@ -687,7 +689,11 @@ public sealed class PaceService
                     competitionClassWeighting
                 ),
                 _consistencyCalculator.Calculate(consistencyRuns, competitionClassWeighting),
-                _resultScoreCalculator.Calculate(riderSessions, competitionClassWeighting),
+                _resultScoreCalculator.Calculate(
+                    riderSessions,
+                    competitionClassWeighting,
+                    consistencyRuns
+                ),
                 isNonFinalist
             );
         }

@@ -152,7 +152,7 @@ public sealed class DownhillResultScoreCalculatorTests
     }
 
     [Fact]
-    public void DsqIsIgnoredForRiderAndClassifiedPopulation()
+    public void DsqScoresZeroWithThreeQuartersWeightAndDoesNotInflateTheField()
     {
         var calculator = new DownhillResultScoreCalculator();
         var baselineSession = new PaceSessionData(
@@ -169,8 +169,42 @@ public sealed class DownhillResultScoreCalculatorTests
         var disqualifiedRider = calculator.Calculate("dsq", [sessionWithDsq]);
 
         Assert.Equal(baseline.Score, withDsq.Score);
-        Assert.Null(disqualifiedRider.Score);
-        Assert.Equal(0, disqualifiedRider.UsedSessions);
+        Assert.Equal(0.0, disqualifiedRider.Score);
+        Assert.Equal(1, disqualifiedRider.UsedSessions);
+
+        var win = baselineSession with
+        {
+            Runs = [Run("dsq", 1), Run("target", 2), Run("third", 3)],
+        };
+        var combined = calculator.Calculate("dsq", [win, sessionWithDsq]);
+        Assert.Equal(100.0 / 1.75, combined.Score!.Value, 10);
+        Assert.Equal(
+            combined,
+            calculator.CalculatePrepared(
+                "dsq",
+                [
+                    DownhillResultScoreCalculator.PrepareSession(win),
+                    DownhillResultScoreCalculator.PrepareSession(sessionWithDsq),
+                ]
+            )
+        );
+    }
+
+    [Fact]
+    public void QualifyingDsqOnlyAppliesOnePenaltyPerRound()
+    {
+        var calculator = new DownhillResultScoreCalculator();
+        var valid = Session(PaceSessionType.Qualifying1, targetRank: 1) with { CourseKey = "a" };
+        var dsq = new PaceSessionData(
+            PaceSessionType.Qualifying1,
+            [Run("target", 1, status: "DSQ")],
+            CourseKey: "b"
+        );
+        var q2 = dsq with { SessionType = PaceSessionType.Qualifying2 };
+        var one = calculator.Calculate("target", [valid, dsq]);
+
+        Assert.Equal(100.0 / 1.75, one.Score!.Value, 10);
+        Assert.Equal(one, calculator.Calculate("target", [valid, dsq, q2]));
     }
 
     [Fact]

@@ -108,7 +108,7 @@ Consistency = 0.40 × IncidentReliability
             + 0.20 × PositionRepeatability
 ```
 
-Przy mniej niż dwóch istotnych przejazdach zwraca brak wyniku, nie sztuczne zero. DNS i DSQ/DQ są ignorowane w istotnych przejazdach, DNF pozostaje dowodem incydentu. Etapy z zerową wagą nie zasilają wyniku. Grupowanie wydarzeń korzysta z dostarczonego `CourseKey`, a nie dowolnego łączenia tras po nazwie.
+Przy mniej niż dwóch istotnych przejazdach zwraca brak wyniku, nie sztuczne zero. DNS i DSQ nie dostarczają porównywalnych czasów ani pozycji. DNF pozostaje dowodem incydentu; DSQ dodaje do komponentu niezawodności 0,75 wagi DNF. Dyskwalifikacje w Q1 i Q2 tej samej rundy liczą się łącznie jako jedna kara. DSQ w finale nie odbiera zaliczonej kwalifikacji. Etapy z zerową wagą nie zasilają wyniku. Grupowanie wydarzeń korzysta z dostarczonego `CourseKey`, a nie dowolnego łączenia tras po nazwie.
 
 Niezawodność dla `n` przejazdów i `i` incydentów jest ograniczoną do 0–100 wartością:
 
@@ -133,7 +133,7 @@ a = log(0.96) / log(1 − log(2)/log(N))
 score(r) = 100 × (1 − log(r)/log(N))^a
 ```
 
-Kotwica drugiego miejsca wynosi 96, ale w polu dwóch zawodników P2 jest zarazem ostatnie i dostaje 0. DNS i DSQ/DQ są pomijane; DNF otrzymuje 0 z wagą sesji, jeśli pole spełnia wymagania. Agregacja używa wag sesji i klas oraz normalizacji udziału finałów. Confidence ResultScore powstaje z sumy wag **przed** normalizacją: `1−exp(−suma/2.5)`; `UsedSessions` liczy użyte sesje. Oficjalne punkty są odrębnymi faktami bazy.
+Kotwica drugiego miejsca wynosi 96, ale w polu dwóch zawodników P2 jest zarazem ostatnie i dostaje 0. DNS jest pomijany; DNF otrzymuje 0 z wagą sesji, jeśli pole spełnia wymagania. DSQ otrzymuje 0 z 75% wagi sesji, bez pozycji i bez zaliczenia do sklasyfikowanego pola. W kwalifikacjach obowiązuje najwyżej jedna kara DSQ na rundę. Agregacja używa wag sesji i klas oraz normalizacji udziału finałów. Confidence ResultScore powstaje z sumy wag **przed** normalizacją: `1−exp(−suma/2.5)`; `UsedSessions` liczy użyte sesje. Oficjalne punkty są odrębnymi faktami bazy.
 
 Surowy Rating to `0.70 × Pace + 0.15 × Consistency + 0.15 × ResultScore`. Przy braku ResultScore pozostałe wagi są renormalizowane. W potoku `PaceService` brak Pace lub Consistency oznacza brak Ratingu. Następnie działa kontrast:
 
@@ -151,7 +151,7 @@ Confidence oznacza ilość/jakość dowodów, nie szansę wygranej i nie dodatko
 
 Consistency ma własne Confidence: `1−exp(−(możliwości porównań sektorów + istotne przejazdy + wydarzenia)/20)`, w skali 0–1 wewnątrz kalkulatora. Nie należy mieszać tych skal ani utożsamiać wszystkich pól o nazwie Confidence.
 
-DNS nie daje tempa przejazdu. DNF może dostarczyć rzeczywiste sektory, ale nigdy wymyślonej mety. DSQ/DQ są wykluczane z obliczeń metryk. Liczniki udziału mają osobną semantykę: DNS w finale nie zwiększa `finalsCount`, ale zachowuje kwalifikację; DNF i DSQ zwiększają liczbę rozpoczętych finałów. Ta reguła prezentacyjna nie zmienia kalkulatorów. Część helperów statusów przycina białe znaki, część porównuje tylko bez rozróżnienia wielkości liter — nie należy obiecywać identycznej tolerancji dowolnego uszkodzonego wejścia w każdym kalkulatorze.
+DNS nie daje tempa przejazdu. DNF może dostarczyć rzeczywiste sektory, ale nigdy wymyślonej mety. DSQ nie ma wpływu na Pace; wpływa na Rating przez Consistency i ResultScore. Liczniki udziału mają osobną semantykę: DNS w finale nie zwiększa `finalsCount`, ale zachowuje kwalifikację; DNF i DSQ zwiększają liczbę rozpoczętych finałów. Ta reguła prezentacyjna nie zmienia kalkulatorów. Część helperów statusów przycina białe znaki, część porównuje tylko bez rozróżnienia wielkości liter — nie należy obiecywać identycznej tolerancji dowolnego uszkodzonego wejścia w każdym kalkulatorze.
 
 ## Wersje i interpretacja
 
