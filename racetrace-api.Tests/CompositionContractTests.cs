@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using RaceTrace.Api.Configuration;
 using RaceTrace.Api.Infrastructure;
@@ -9,6 +10,22 @@ namespace RaceTrace.Api.Tests;
 
 public sealed class CompositionContractTests
 {
+    [Fact]
+    public void ApiHostDoesNotStartFantasyWorkInTheBackground()
+    {
+        var services = new ServiceCollection().AddRaceTraceApplication();
+
+        Assert.DoesNotContain(
+            services,
+            service =>
+                service.ServiceType == typeof(IHostedService)
+                && service.ImplementationType?.Namespace?.StartsWith(
+                    "RaceTrace.Api.Features.Fantasy",
+                    StringComparison.Ordinal
+                ) == true
+        );
+    }
+
     [Theory]
     [InlineData("override", "override")]
     [InlineData("", "configured")]

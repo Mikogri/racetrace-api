@@ -140,20 +140,6 @@ public sealed class FantasyJobCoordinatorTests
         Assert.DoesNotContain("fantasy_job_publish", rpc.Calls);
     }
 
-    [Fact]
-    public void ScheduledCycleIsUtcAlignedNotProcessStartupRelative()
-    {
-        var start = DateTimeOffset.Parse("2026-10-10T12:01:00Z");
-        Assert.Equal(
-            FantasyJobCoordinator.ScheduledRunId(start, TimeSpan.FromHours(6)),
-            FantasyJobCoordinator.ScheduledRunId(start.AddMinutes(50), TimeSpan.FromHours(6))
-        );
-        Assert.NotEqual(
-            FantasyJobCoordinator.ScheduledRunId(start, TimeSpan.FromHours(6)),
-            FantasyJobCoordinator.ScheduledRunId(start.AddHours(6), TimeSpan.FromHours(6))
-        );
-    }
-
     private static FantasyJobCoordinator Create(JobRpc rpc, bool enabled = true) =>
         new(
             rpc,

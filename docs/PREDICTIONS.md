@@ -55,7 +55,7 @@ Administrator może wysłać świeży, niezmieniony zapis strony z JSON-em jako 
 
 ## Przygotowanie, trwałość i wiele instancji
 
-Publiczne GET-y nie uruchamiają scrapingu ani symulacji. `FantasySyncHostedService` obsługuje przygotowanie w tle. W śledzonym `appsettings.json` harmonogram jest włączony z interwałem 6 h, a kontrola kontekstu live ma domyślnie 15 min. Błąd cen nie musi blokować niezależnego odświeżenia prognozy. Uruchomienie API może więc wykonać skonfigurowane prace, w przeciwieństwie do eksportera kontraktów.
+API nie odpytuje Pinkbike ani nie odświeża prognoz Fantasy w tle. Publiczne GET-y nie uruchamiają scrapingu ani symulacji. Import cen i przygotowanie prognoz uruchamia administrator przez wymienione wyżej endpointy. `Fantasy:SyncInterval` określa wyłącznie próg świeżości prognozy (domyślnie 6 h), a nie harmonogram zadań.
 
 Domyślne lokalne snapshoty znajdują się w ignorowanym `App_Data/Fantasy`; wdrożenie wymaga trwałego wolumenu i kopii zapasowej. Upływ interwału sam nie kasuje zgodnej prognozy. Zmiana rundy, modelu, reguł, konfiguracji startowej albo rewizji źródła ją unieważnia. Starsze ceny mogą zostać użyte z ostrzeżeniem wyłącznie dla tej samej rundy. Przy wyłączonej spójności rewizji stosowany jest starszy kontrolny fingerprint liczebności i najnowszych aktualizacji źródeł, cache'owany przez 60 s; nie jest to gwarancja wykrycia dowolnej zmiany źle utrzymywanego `updated_at`.
 

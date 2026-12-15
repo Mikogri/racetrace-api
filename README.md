@@ -26,7 +26,7 @@ dotnet user-secrets set "ApiAccess:ReadSecret" "<read-secret>" --project racetra
 dotnet run --project racetrace-api --launch-profile http
 ```
 
-Profil HTTP używa portu 5017. Operacje administracyjne wymagają osobnego `Admin:ApiSecret` i uprawnień serwerowych do Supabase. Sekretów nie zapisujemy w repozytorium. Uruchomienie hosta może uruchomić skonfigurowane zadania w tle; do pracy bez synchronizacji cen ustaw `Fantasy__ScheduledSyncEnabled=false`. Migracje bazy nie wykonują się automatycznie.
+Profil HTTP używa portu 5017. Operacje administracyjne wymagają osobnego `Admin:ApiSecret` i uprawnień serwerowych do Supabase. Sekretów nie zapisujemy w repozytorium. Synchronizacja Fantasy jest uruchamiana ręcznie przez administratora. Migracje bazy nie wykonują się automatycznie.
 
 W `Production` użyj losowego sekretu odczytu długości co najmniej 32 znaków oraz innego, równie długiego sekretu administratora, jeśli potrzebujesz administracji. Niepoprawna konfiguracja zatrzymuje start. Publiczne `GET /health/live` sprawdza proces bez połączenia z bazą. Limity ruchu i ich konfigurację opisuje [API.md](docs/API.md).
 
@@ -49,7 +49,7 @@ Set service variables in Railway, not in Git:
 
 The image sets `ASPNETCORE_ENVIRONMENT=Production` and `Fantasy__DataDirectory=/data/fantasy`. Mount a **persistent Railway volume at `/data`** before enabling Fantasy synchronization. The startup script prepares that fixed directory, then drops to `pwuser`. Existing local Fantasy snapshots are not automatically copied; transfer verified snapshots or run the existing authorized synchronization/preparation workflow. Migrations are never applied during container startup. Do not enable distributed coordination or cache-coherence flags without their required database migrations.
 
-The official Playwright .NET image includes browsers/native dependencies and must match the `Microsoft.Playwright` package version (currently 1.63.0). It is larger than a minimal ASP.NET image, deliberately preserving the existing Pinkbike browser fallback and image import capabilities. Railway needs sufficient memory for Chromium; this configuration is not a guarantee that Pinkbike will accept requests from a datacenter IP. Check real imports after deployment. Set `Fantasy__ScheduledSyncEnabled=false` if synchronization should remain disabled during initial smoke tests.
+The official Playwright .NET image includes browsers/native dependencies and must match the `Microsoft.Playwright` package version (currently 1.63.0). It is larger than a minimal ASP.NET image, deliberately preserving the Pinkbike browser fallback for administrator-triggered imports and image import capabilities. Railway needs sufficient memory for Chromium; this configuration is not a guarantee that Pinkbike will accept requests from a datacenter IP. Check real imports after deployment.
 
 `Gateway__Enabled` accepts `X-RaceTrace-Client-IP` and HTTPS only when the request carries the correct read bearer credential. The Pages Function obtains that address from Cloudflare's `CF-Connecting-IP`; arbitrary `X-Forwarded-For` headers are not trusted. This prevents all visitors sharing a single proxy-IP quota. Never expose the read key in browser code; admin access stays outside the Pages gateway. Railway terminates TLS; API traffic between its proxy and the container uses HTTP.
 

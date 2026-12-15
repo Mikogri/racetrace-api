@@ -42,10 +42,8 @@ public static class ServiceCollectionExtensions
             .AddOptions<FantasyOptions>()
             .Bind(configuration.GetSection(FantasyOptions.SectionName))
             .Validate(
-                options =>
-                    options.SyncInterval >= TimeSpan.FromMinutes(5)
-                    && options.LiveSyncInterval >= TimeSpan.FromMinutes(5),
-                "Fantasy sync intervals must be at least five minutes."
+                options => options.SyncInterval >= TimeSpan.FromMinutes(5),
+                "The Fantasy forecast freshness interval must be at least five minutes."
             )
             .Validate(
                 options =>
@@ -181,7 +179,6 @@ public static class ServiceCollectionExtensions
         services.AddHttpClient<FantasyTrainingParticipants>(client =>
             client.Timeout = TimeSpan.FromSeconds(20)
         );
-        services.AddHostedService<FantasySyncHostedService>();
         services.AddScoped<TracksService>();
         services.AddScoped<TeamsService>();
         services.AddScoped<PointsService>();

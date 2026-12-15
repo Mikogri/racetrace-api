@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Options;
@@ -30,14 +29,6 @@ public sealed class FantasyJobCoordinator(
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     public bool Enabled => options.Value.DistributedCoordinationEnabled;
-
-    public static string ScheduledRunId(DateTimeOffset now, TimeSpan interval)
-    {
-        if (interval <= TimeSpan.Zero)
-            throw new ArgumentOutOfRangeException(nameof(interval));
-        return "scheduled:"
-            + (now.UtcTicks / interval.Ticks).ToString(CultureInfo.InvariantCulture);
-    }
 
     public async Task<T> RunAsync<T>(
         string jobKey,
