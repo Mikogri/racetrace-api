@@ -26,6 +26,12 @@ internal static class Program
 
     public static async Task Main(string[] args)
     {
+        if (args.Contains("--race-win-experiment"))
+        {
+            await RaceWinBacktest.RunAsync(args);
+            return;
+        }
+
         if (args.Contains("--incident-cache-audit"))
         {
             await IncidentCacheAudit.RunAsync(args);

@@ -78,6 +78,7 @@ internal sealed partial class DownhillConsistencyCalculator
         }
     }
 
+    /// <summary>Finds sector-percentile outliers and returns the median percentile of the remaining sectors as a score.</summary>
     internal ConsistencyOutlierProfile AnalyzeSectors(IReadOnlyList<PaceSectorResult> sectors)
     {
         var candidates = sectors
@@ -126,6 +127,7 @@ internal sealed partial class DownhillConsistencyCalculator
         );
     }
 
+    /// <summary>Combines incident reliability, qualification and position repeatability; also returns sector diagnostics and Confidence.</summary>
     public RiderConsistencyResult Calculate(
         IReadOnlyList<ConsistencyRunInput> runs,
         CompetitionClassWeighting? competitionClassWeighting = null
@@ -274,6 +276,7 @@ internal sealed partial class DownhillConsistencyCalculator
         };
     }
 
+    /// <summary>Blends reliability across all eligible runs with a separate final-run reliability score.</summary>
     private double CalculateIncidentReliability(
         ConsistencyRunInput[] runs,
         PaceSessionType[] disqualifications
@@ -299,6 +302,7 @@ internal sealed partial class DownhillConsistencyCalculator
             + (1.0 - _options.FinalIncidentReliabilityShare) * allRunReliability;
     }
 
+    /// <summary>Scores clean-run frequency, allowing configured tolerance and penalizing repeated incidents.</summary>
     private double IncidentReliabilityScore(ConsistencyRunInput[] runs, int disqualifications)
     {
         var penalty = disqualifications * SessionWeightOptions.DisqualificationPenaltyWeight;
@@ -317,6 +321,7 @@ internal sealed partial class DownhillConsistencyCalculator
     private static bool IsIncidentRun(ConsistencyRunInput run) =>
         string.Equals(run.Status, "DNF", StringComparison.OrdinalIgnoreCase) || run.HasIncident;
 
+    /// <summary>Returns final qualification frequency and qualification quality, accounting for progression through Q2.</summary>
     private (double Final, double Quality) CalculateQualification(ConsistencyRunInput[][] events)
     {
         if (events.Length == 0)
@@ -339,6 +344,7 @@ internal sealed partial class DownhillConsistencyCalculator
         return (100.0 * qualified / events.Length, qualitySum / events.Length);
     }
 
+    /// <summary>Scores variation in field-normalized finish positions using weighted median and mean absolute deviations.</summary>
     private double CalculatePositionRepeatability(IReadOnlyCollection<ConsistencyRunInput> runs)
     {
         var eligibleRuns = runs.Where(run =>

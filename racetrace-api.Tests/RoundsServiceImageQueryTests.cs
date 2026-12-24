@@ -71,6 +71,55 @@ public sealed class RoundsServiceImageQueryTests
     }
 
     [Fact]
+    public async Task RoundListByTrackSpansEverySeason()
+    {
+        var supabase = new RoundImageSupabaseClient();
+        var service = new RoundsService(
+            supabase,
+            new QueryValidationService(),
+            new DomainQueryService(supabase)
+        );
+
+        await service.ListRoundsAsync(
+            new QueryCollection(new Dictionary<string, StringValues> { ["trackId"] = "7" }),
+            CancellationToken.None
+        );
+
+        Assert.Contains(
+            supabase.RoundsQuery!.Parameters,
+            parameter => parameter.Key == "track_id" && parameter.Value == "eq.7"
+        );
+        Assert.DoesNotContain(
+            supabase.RoundsQuery.Parameters,
+            parameter => parameter.Key == "season_year"
+        );
+    }
+
+    [Fact]
+    public async Task RoundListRequiresASeasonOrATrack()
+    {
+        var supabase = new RoundImageSupabaseClient();
+        var service = new RoundsService(
+            supabase,
+            new QueryValidationService(),
+            new DomainQueryService(supabase)
+        );
+
+        await Assert.ThrowsAnyAsync<Exception>(() =>
+            service.ListRoundsAsync(
+                new QueryCollection(new Dictionary<string, StringValues>()),
+                CancellationToken.None
+            )
+        );
+        await Assert.ThrowsAnyAsync<Exception>(() =>
+            service.ListRoundsAsync(
+                new QueryCollection(new Dictionary<string, StringValues> { ["trackId"] = "x" }),
+                CancellationToken.None
+            )
+        );
+    }
+
+    [Fact]
     public async Task LiveRoundFilterIncludesExplicitRoundStatus()
     {
         var supabase = new RoundImageSupabaseClient();

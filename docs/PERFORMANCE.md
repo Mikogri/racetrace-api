@@ -62,4 +62,6 @@ Normalne odczyty probe są ograniczone do GET i `get_*` RPC. `--prepare` jest ja
 
 ## Zachowane pomiary
 
+[Historyczny benchmark z 12 listopada](archive/2026-11-12-history-benchmark.md) porównuje wybrane rewizje rankingu i detali ridera, zimny proces, ciepły cache oraz ponowienie po TTL. Rozdziela serię API i izolowany eksperyment nawigacji frontendu. Stary kod działa w nim na obecnej bazie; nie odtwarza historycznych funkcji SQL ani dostępności pakietów preagregacji.
+
 [Pakiety wejściowe z 11 października](archive/2026-10-11-input-packages.md) zawierają porównanie raw/reuse, a [pomiar z 3 października](archive/RANKING_READ_PERFORMANCE_2026-10-03.md) opisuje starszą optymalizację SQL. To snapshoty konkretnej maszyny, danych i kodu. Nie są aktualnym SLA i nie należy porównywać liczb z różnych dokumentów bez wyrównania warunków. Dzisiejszy czas trzeba zmierzyć ponownie na używanym środowisku.

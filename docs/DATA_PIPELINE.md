@@ -56,6 +56,8 @@ The measured experiment temporarily connected `IncidentAnnotationCache.ReadPacka
 
 Normalne odświeżanie używa `refresh_ranking_session_preaggregate`; tryb `missing` sprawdza dostępność wejść. Dawne kolumny `prepared_payload` i `prepared_version`, RPC przygotowanych metryk oraz `RankingPreaggregationService.PrepareAsync` zachowano dla kompatybilności i jawnych narzędzi powrotu. Bieżąca ścieżka ich nie konsumuje, a zwykły import nie przygotowuje kalkulatorozależnych wyników. Samo istnienie tych nazw nie oznacza, że należy je odbudowywać po każdej zmianie wzoru.
 
+Dodanie lub edycja karty istniejącego zawodnika nie unieważnia pakietów ani nie zmienia rewizji obliczeń. Wyjątek dotyczy aktualizacji, która nie zmienia żadnego pola poza `rider_card` i `updated_at`; pozostałe zmiany nadal podlegają standardowemu unieważnianiu.
+
 ## Warstwy cache
 
 Ranking v3 source preparation decodes the combined result field once and prepares missing session inputs in a batch, retaining per-package scoped reuse for previous-round comparisons. It does not change calculators or cache lifetimes. `ReadPathParity --parser-benchmark` isolates CPU/allocation costs using real Supabase packages and checks all rider metrics for exact equality. On the full Elite Men history, warm preparation remained roughly 0.42 s, while allocations fell from about 468 MB to 418 MB (~11%). The five-sample full-request comparison in `artifacts/ranking-materialization/` preserved all response fields; ranking 2026 medians were 1119/1031 ms, all-season 1972/2025 ms. These noisy figures do not establish an overall latency improvement.
@@ -85,6 +87,8 @@ The separate real-RPC asymmetric 2026 comparison (riders 18/8) also preserved ex
 Within a request, identical public category-ID lookups share one pending task in `DomainMetadataQueries`; service-role imports bypass that reuse. Rider overview starts its snapshot, points position and team history reads concurrently and passes the same history task to profile presentation. No cache lifetime, metric formula, public contract or filter rule changes. `ReadPathParity --incident-cache-benchmark --phase before|after --output <folder>` verifies complete response parity for ranking and rider overview against real Supabase reads, recording request count, transfer and stage timings. These changes are not a claim that Home, Compare or every filter has been consolidated into one database request.
 
 Pakiety w pamięci procesu żyją 30 s i rozróżniają zakres danych, rolę oraz sesję. Parsowanie/przygotowanie tej samej niemutowanej paczki jest dodatkowo współdzielone wewnątrz jednego żądania. To inne mechanizmy niż trwała preagregacja w PostgreSQL.
+
+W Detalach Ridera historia ratingu nadal liczy agregaty dla kolejnych zakresów rund. Jeśli dostępne są przygotowane dane sesji, przygotowanie stawki i wynik Pace danego ridera dla sesji są współdzielone między tymi zakresami w obrębie jednego żądania. Ścieżka bez przygotowanych danych zachowuje dotychczasowe obliczenia.
 
 `RankingService` przechowuje snapshot obliczeń przez 30 s. `RankingSingleFlight` scala nakładające się żądania o tej samej tożsamości w danym procesie; nie koordynuje wielu hostów. Sortowanie i paginacja korzystają z przygotowanych wierszy. Porównanie z ostatnią rundą lub wcześniejszymi filtrami może wymagać drugiego kontekstu obliczeń, ale nie musi ponownie przygotowywać identycznych sesji.
 

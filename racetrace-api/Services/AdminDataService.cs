@@ -84,7 +84,8 @@ public sealed class AdminDataService
             "birth_date",
             "is_protected",
             "profile_image_url",
-            "profile_image_updated_at"
+            "profile_image_updated_at",
+            "hall_of_fame_inducted_on"
         ),
         ["teams"] = Definition("teams", "name", "code"),
         ["results"] = Definition(
@@ -257,9 +258,10 @@ public sealed class AdminDataService
             var field = property.Key switch
             {
                 "profileImageUrl" => "profile_image_url",
+                "hallOfFameInductedOn" => "hall_of_fame_inducted_on",
                 _ => property.Key,
             };
-            if (field != "profile_image_url")
+            if (field is not ("profile_image_url" or "hall_of_fame_inducted_on"))
             {
                 throw Invalid(
                     "ADMIN_FIELDS_NOT_EDITABLE",
@@ -272,6 +274,26 @@ public sealed class AdminDataService
                 throw Invalid(
                     "DUPLICATE_ADMIN_FIELD",
                     $"Field '{field}' was provided more than once."
+                );
+            }
+
+            if (
+                field == "hall_of_fame_inducted_on"
+                && property.Value is not null
+                && !DateOnly.TryParseExact(
+                    property.Value.GetValueKind() == System.Text.Json.JsonValueKind.String
+                        ? property.Value.GetValue<string>()
+                        : null,
+                    "yyyy-MM-dd",
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.None,
+                    out _
+                )
+            )
+            {
+                throw Invalid(
+                    "INVALID_HALL_OF_FAME_DATE",
+                    "hallOfFameInductedOn must be a YYYY-MM-DD date or null."
                 );
             }
 

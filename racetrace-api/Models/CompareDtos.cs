@@ -50,10 +50,16 @@ public sealed record CompareRiderDto(
     public decimal? ResultsAveragePosition { get; init; }
 }
 
+/// <summary>
+/// One sector's average gap across the compared sessions. The last entry, when any track has
+/// timing to the finish, is the finish sector (from the final split to the line), averaged over
+/// every track and numbered after the others.
+/// </summary>
 public sealed record CompareSectorGapSummaryDto(
     int SectorIndex,
     decimal? AverageGap,
-    int SamplesCount
+    int SamplesCount,
+    bool IsFinishSector = false
 );
 
 public sealed record ComparePointsProgressDto(

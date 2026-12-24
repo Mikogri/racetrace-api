@@ -57,11 +57,21 @@ public sealed class MetricsService
     > CalculatePrecomputedPerformanceByRider(
         IReadOnlyList<JsonObject> results,
         IReadOnlyList<PacePrecomputedSessionData> precomputedSessions,
-        IReadOnlyList<JsonObject>? availableSessions = null
+        IReadOnlyList<JsonObject>? availableSessions = null,
+        Dictionary<PacePrecomputedSessionData, RiderSessionPaceResult>? preparedPace = null
     )
     {
-        return _pace.CalculatePrecomputed(results, precomputedSessions, availableSessions);
+        return _pace.CalculatePrecomputed(
+            results,
+            precomputedSessions,
+            availableSessions,
+            preparedPace
+        );
     }
+
+    internal IReadOnlyList<PacePrecomputedSessionData> PrepareReusableFields(
+        IReadOnlyList<PacePrecomputedSessionData> sessions
+    ) => _pace.PrepareReusableFields(sessions);
 
     public async Task<RiderMetricValues> CalculateMetricsAsync(
         string riderId,

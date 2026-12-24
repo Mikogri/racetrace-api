@@ -25,6 +25,8 @@ internal sealed record SectorAnomaly(
 /// </summary>
 internal static class SectorIncidentDetector
 {
+    /// <summary>Classifies sector timing anomalies using field-relative losses and run context, without identifying their physical cause.</summary>
+    /// <returns>One diagnostic per input sector, including estimated loss and eligibility for finish-time correction.</returns>
     internal static IReadOnlyList<SectorAnomaly> Analyze(
         IReadOnlyList<PacePrecomputedSector> sectors,
         PaceOptions options,
@@ -259,6 +261,7 @@ internal static class SectorIncidentDetector
             (sectors[j].Rank!.Value - 1.0) / Math.Max(1, sectors[j].Statistics.Count - 1);
     }
 
+    /// <summary>Reconstructs a cached normal sector's diagnostic from usable reference sectors, or returns null without evidence.</summary>
     internal static SectorAnomaly? DescribeCachedNormal(
         IReadOnlyList<PacePrecomputedSector> sectors,
         int index,

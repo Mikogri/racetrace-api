@@ -67,11 +67,24 @@ public sealed class RoundsService
         var page = _validator.Page(queryString);
         var requestedSort = _validator.Sort(queryString, RoundSorts, "startDate", "desc");
         var seasons = _validator.IntCsvAny(queryString, "season", "seasonYear", "season_year");
-        if (seasons.Length != 1)
+        // One track's rounds across every season (its history) in one read; otherwise one season.
+        var trackIdText = _validator.StringAny(queryString, "trackId", "track_id");
+        long? trackId = null;
+        if (!string.IsNullOrWhiteSpace(trackIdText))
         {
-            throw _validator.BadQuery("The rounds list requires exactly one season value.");
+            if (!long.TryParse(trackIdText, out var parsedTrackId) || parsedTrackId <= 0)
+            {
+                throw _validator.BadQuery("trackId must be a positive integer.");
+            }
+            trackId = parsedTrackId;
         }
-        if (seasons[0] is < 1990 or > 2100)
+        if (seasons.Length > 1 || (seasons.Length == 0 && trackId is null))
+        {
+            throw _validator.BadQuery(
+                "The rounds list requires exactly one season value, or a trackId."
+            );
+        }
+        if (seasons.Length == 1 && seasons[0] is < 1990 or > 2100)
         {
             throw _validator.BadQuery("season must be between 1990 and 2100.");
         }
@@ -81,8 +94,15 @@ public sealed class RoundsService
                 "*,tracks(*,venue_images(storage_path)),competition_levels(*),conditions(*),round_categories(*,categories(*),sessions(status)),round_images(round_id,storage_path)"
             )
             .Limit(page.Limit)
-            .Offset(page.Offset)
-            .Filter("season_year", "eq", seasons[0]);
+            .Offset(page.Offset);
+        if (seasons.Length == 1)
+        {
+            query.Filter("season_year", "eq", seasons[0]);
+        }
+        if (trackId is not null)
+        {
+            query.Filter("track_id", "eq", trackId.Value);
+        }
         var direction = requestedSort.Descending ? "desc" : "asc";
         query.Add("order", $"start_date.{direction}.nullslast,id.{direction}");
 

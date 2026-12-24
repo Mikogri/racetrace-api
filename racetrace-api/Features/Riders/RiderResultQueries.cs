@@ -412,6 +412,8 @@ internal sealed class RiderResultQueries(
         return numbers.Length == 0 ? null : numbers.Average();
     }
 
+    /// <summary>Recalculates Rating after each chronological round using the growing prefix of the rider's filtered results.</summary>
+    /// <returns>Cumulative Rating keyed by round ID, reusing measurements from the supplied snapshot.</returns>
     internal async Task<IReadOnlyDictionary<string, decimal?>> CumulativeRatingsAsync(
         string riderId,
         RiderMetricsContext context,
@@ -443,6 +445,16 @@ internal sealed class RiderResultQueries(
             .ThenBy(group => group.Key, StringComparer.Ordinal);
         var prefix = new List<JsonObject>();
         var ratings = new Dictionary<string, decimal?>();
+        Dictionary<PacePrecomputedSessionData, RiderSessionPaceResult>? preparedPace = null;
+        if (snapshot.PrecomputedSessions is { Count: > 0 } sessions)
+        {
+            // Each prefix adds whole sessions, so preparing its fields again cannot change them.
+            snapshot = snapshot with
+            {
+                PrecomputedSessions = _metrics.PrepareReusableFields(sessions),
+            };
+            preparedPace = new(ReferenceEqualityComparer.Instance);
+        }
         foreach (var group in groups)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -452,7 +464,8 @@ internal sealed class RiderResultQueries(
                 prefix,
                 context,
                 snapshot,
-                cancellationToken
+                cancellationToken,
+                preparedPace
             );
             ratings[group.Key] = performance.GetValueOrDefault(riderId)?.Rating;
         }
@@ -466,7 +479,8 @@ internal sealed class RiderResultQueries(
         IReadOnlyList<JsonObject> riderResults,
         RiderMetricsContext context,
         RankingSnapshot snapshot,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        Dictionary<PacePrecomputedSessionData, RiderSessionPaceResult>? preparedPace = null
     )
     {
         var sessionIds = riderResults
@@ -484,7 +498,8 @@ internal sealed class RiderResultQueries(
             return _metrics.CalculatePrecomputedPerformanceByRider(
                 riderResults,
                 precomputedSessions,
-                DistinctSessions(riderResults)
+                DistinctSessions(riderResults),
+                preparedPace
             );
         }
 

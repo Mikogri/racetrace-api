@@ -222,6 +222,7 @@ public sealed class ResultsService
         );
     }
 
+    /// <summary>Loads a session's results and returns the public leaderboard with timing details and perfect-run data.</summary>
     public async Task<SessionResultsResponseDto> ListPublicSessionResultsAsync(
         string sessionId,
         IQueryCollection queryString,
@@ -236,6 +237,7 @@ public sealed class ResultsService
         return await BuildPublicResultsResponseAsync(query, queryString, cancellationToken);
     }
 
+    /// <summary>Returns round results for the selected category and session, including Open categories and best-run-only All mode.</summary>
     public async Task<SessionResultsResponseDto> ListPublicRoundResultsAsync(
         string roundId,
         IQueryCollection queryString,
@@ -289,6 +291,7 @@ public sealed class ResultsService
         );
     }
 
+    /// <summary>Normalizes selected results and assembles the leaderboard response, rejecting an empty result set.</summary>
     private async Task<SessionResultsResponseDto> BuildPublicResultsResponseAsync(
         SupabaseQuery query,
         IQueryCollection queryString,

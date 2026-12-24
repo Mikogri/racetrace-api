@@ -33,6 +33,7 @@ public sealed class CompareService
         _inputPackages = inputPackages;
     }
 
+    /// <summary>Builds rider snapshots concurrently and returns metrics and charts for one shared category and filter range.</summary>
     public async Task<CompareResponseDto> CompareAsync(
         IQueryCollection queryString,
         CancellationToken cancellationToken
@@ -123,6 +124,7 @@ public sealed class CompareService
         return response;
     }
 
+    /// <summary>Rejects a comparison when a rider lacks the selected category or a session belongs to another category.</summary>
     internal static void ValidateCategoryData(
         CompareResponseDto response,
         string category,

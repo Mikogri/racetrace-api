@@ -68,7 +68,7 @@ public static class RequestCalculationIdentity
         if (path.Contains("fantasy", StringComparison.OrdinalIgnoreCase))
             return "fantasy";
         if (path.Contains("podium", StringComparison.OrdinalIgnoreCase))
-            return "podium";
+            return "race-win";
         if (path.Contains("round", StringComparison.OrdinalIgnoreCase))
             return "round-analytics";
         return "rider-analytics";

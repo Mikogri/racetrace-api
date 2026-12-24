@@ -14,6 +14,7 @@ internal sealed partial class DownhillPaceCalculator
         ValidateOptions(_options);
     }
 
+    /// <summary>Rejects non-finite values, invalid weights and unsafe calibration or confidence parameters.</summary>
     private static void ValidateOptions(PaceOptions options)
     {
         ReadOnlySpan<double> numericOptions =
@@ -247,9 +248,11 @@ internal sealed partial class DownhillPaceCalculator
         }
     }
 
+    /// <summary>Prepares the session field and returns sector scores, Pace and Confidence for each eligible run.</summary>
     public IReadOnlyList<RiderSessionPaceResult> CalculateSession(PaceSessionData session) =>
         PrepareSession(session).Select(CalculatePrecomputedSession).ToArray();
 
+    /// <summary>Builds shared timing distributions, ranks and incident-corrected finish references for one session.</summary>
     internal IReadOnlyList<PacePrecomputedSessionData> PrepareSession(
         PaceSessionData session,
         IReadOnlyDictionary<string, SectorAnomaly[]>? savedAnomalies = null
@@ -426,6 +429,7 @@ internal sealed partial class DownhillPaceCalculator
         return prepared;
     }
 
+    /// <summary>Returns removable incident loss only when valid sectors reconcile with the official finish time.</summary>
     private double EstimateIncidentLoss(
         PacePrecomputedSessionData session,
         out IReadOnlyList<SectorAnomaly>? anomalies
@@ -463,6 +467,7 @@ internal sealed partial class DownhillPaceCalculator
         return loss < session.Run.FinishTimeSeconds ? loss : 0;
     }
 
+    /// <summary>Scores one run against prepared field statistics, returning sector diagnostics, Pace and Confidence.</summary>
     public RiderSessionPaceResult CalculatePrecomputedSession(PacePrecomputedSessionData session)
     {
         var run = session.Run;
@@ -686,6 +691,7 @@ internal sealed partial class DownhillPaceCalculator
         );
     }
 
+    /// <summary>Combines a rider's representative sessions by stage, then applies Pace calibration and evidence-based limits.</summary>
     public RiderPaceResult CalculatePace(
         string riderId,
         IEnumerable<RiderSessionPaceResult> sessions,
@@ -818,6 +824,7 @@ internal sealed partial class DownhillPaceCalculator
         );
     }
 
+    /// <summary>Limits overall Confidence using final-session evidence and, when known, final participation coverage.</summary>
     internal double CalculateFinalConfidenceCap(double finalEvidence, int? availableFinalSessions)
     {
         finalEvidence = Math.Max(0, finalEvidence);
@@ -860,6 +867,7 @@ internal sealed partial class DownhillPaceCalculator
             )
         );
 
+    /// <summary>Returns a coverage- and class-weighted power mean for a stage, or null when no usable session remains.</summary>
     private StagePaceResult? CalculateStagePace(
         IEnumerable<(RiderSessionPaceResult Session, double ClassWeight)> stageSessions
     )

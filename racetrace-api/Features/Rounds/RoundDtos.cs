@@ -21,3 +21,12 @@ public sealed record RoundListItemDto(
     string? CompetitionClassName,
     int? CompetitionClassPriority
 );
+
+/// <summary>One completed round on a track with the top of its final in one category.</summary>
+public sealed record TrackEditionDto(RoundListItemDto Round, SessionResultsResponseDto? Final);
+
+/// <summary>
+/// A track's history in one response: its completed rounds, newest first, each with the first
+/// five of its final (null where the category raced no final there).
+/// </summary>
+public sealed record TrackHistoryResponseDto(IReadOnlyList<TrackEditionDto> Items);

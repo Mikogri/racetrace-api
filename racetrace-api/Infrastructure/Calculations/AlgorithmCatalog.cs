@@ -61,6 +61,18 @@ public sealed class AlgorithmCatalog(IReadOnlyDictionary<string, AlgorithmDefini
                     AlgorithmConfiguration.Podium,
                     ["rating"]
                 ),
+                ["race-win"] = new(
+                    RacePredictionModel.ModelVersion,
+                    new
+                    {
+                        men = RacePredictionModel.VariantForCategory("EM").ToString(),
+                        women = RacePredictionModel.VariantForCategory("EW").ToString(),
+                        candidates = RacePredictionModel.CandidateLimit,
+                        AlgorithmConfiguration.Podium.MonteCarloIterations,
+                        AlgorithmConfiguration.Podium.RandomSeed,
+                    },
+                    ["pace"]
+                ),
                 ["fantasy"] = new(
                     FantasyCalibration.Version,
                     new

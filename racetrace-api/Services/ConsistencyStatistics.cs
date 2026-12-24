@@ -2,6 +2,7 @@ namespace RaceTrace.Api.Services;
 
 internal sealed partial class DownhillConsistencyCalculator
 {
+    /// <summary>Returns the first sorted value whose cumulative weight reaches half the total weight.</summary>
     private static double WeightedMedian(IReadOnlyCollection<WeightedPosition> values)
     {
         var ordered = values.OrderBy(value => value.Value).ToArray();
@@ -19,6 +20,7 @@ internal sealed partial class DownhillConsistencyCalculator
         return ordered[^1].Value;
     }
 
+    /// <summary>Converts weighted log-time variance to relative variation; fewer than two valid times return zero.</summary>
     private static double CalculateWeightedRelativeVariation(
         IReadOnlyCollection<WeightedTime> times
     )
@@ -55,6 +57,7 @@ internal sealed partial class DownhillConsistencyCalculator
         return Math.Sqrt(Math.Exp(weightedVariance) - 1.0);
     }
 
+    /// <summary>Returns a linearly interpolated quantile from ascending values, or zero for an empty array.</summary>
     private static double QuantileSorted(double[] ordered, double quantile)
     {
         if (ordered.Length == 0)

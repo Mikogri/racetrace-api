@@ -70,9 +70,33 @@ public sealed class SeasonSummaryAndPodiumPredictorTests
     }
 
     [Fact]
-    public void TrackPaceUsesAtMostCurrentAndTwoPreviousSeasons()
+    public void SessionSelectionNeverIncludesTheTargetFinalOrSubsequentSessions()
     {
-        Assert.Equal([2024, 2025, 2026], PodiumPredictorService.RecentTrackSeasons(2026));
+        JsonObject Session(int id, int round, string date, string type, string category = "EM") =>
+            new()
+            {
+                ["id"] = id.ToString(),
+                ["round_id"] = round.ToString(),
+                ["session_date"] = date,
+                ["session_type"] = type,
+                ["categories"] = new JsonObject { ["code"] = category },
+            };
+        var (history, weekend, _) = PodiumPredictorService.SelectSessions(
+            [
+                Session(1, 1, "2026-05-01", "FINAL"),
+                Session(2, 2, "2026-06-03", "Q1"),
+                Session(3, 2, "2026-06-04", "FINAL"),
+                Session(4, 2, "2026-06-05", "Q2"),
+                Session(5, 1, "2026-06-05", "FINAL"),
+                Session(6, 2, "2026-06-03", "Q1", "EW"),
+            ],
+            "2",
+            DateTimeOffset.Parse("2026-06-02T00:00:00Z"),
+            DateTimeOffset.Parse("2026-06-09T00:00:00Z"),
+            "EM"
+        );
+        Assert.Equal(["1"], history.Order());
+        Assert.Equal(["2"], weekend.Order());
     }
 
     [Theory]

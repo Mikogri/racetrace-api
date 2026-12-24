@@ -41,6 +41,7 @@ internal sealed class DownhillResultScoreCalculator
         _logSecondPlace = Math.Log(_options.SecondPlaceScore / 100.0);
     }
 
+    /// <summary>Scores a rider's official finish positions across raw sessions using session and competition-class weights.</summary>
     public RiderResultScore Calculate(
         string riderId,
         IEnumerable<PaceSessionData> sessions,
@@ -56,6 +57,7 @@ internal sealed class DownhillResultScoreCalculator
             )
         );
 
+    /// <summary>Scores one rider using pre-indexed runs and classified field sizes shared across the session.</summary>
     internal RiderResultScore CalculatePrepared(
         string riderId,
         IEnumerable<PreparedResultScoreSession> sessions,
@@ -71,6 +73,7 @@ internal sealed class DownhillResultScoreCalculator
             )
         );
 
+    /// <summary>Calculates ResultScore and Confidence from prepared sessions belonging to one rider.</summary>
     public RiderResultScore Calculate(
         IEnumerable<PacePrecomputedSessionData> sessions,
         CompetitionClassWeighting? competitionClassWeighting = null,
@@ -105,6 +108,8 @@ internal sealed class DownhillResultScoreCalculator
                 )
         );
 
+    /// <summary>Combines positive-weight scores with target final impact; Confidence uses the original evidence weights.</summary>
+    /// <returns>A nullable score, Confidence in 0–1 and the number of included sessions.</returns>
     private RiderResultScore Aggregate(
         IEnumerable<(PaceSessionType SessionType, string? CourseKey, WeightedScore? Score)> scores
     )
@@ -149,6 +154,7 @@ internal sealed class DownhillResultScoreCalculator
         );
     }
 
+    /// <summary>Indexes runs by rider and counts distinct riders with an eligible classified finish.</summary>
     internal static PreparedResultScoreSession PrepareSession(PaceSessionData session)
     {
         var runs = session.Runs.ToLookup(run => run.RiderId, StringComparer.OrdinalIgnoreCase);
@@ -166,6 +172,7 @@ internal sealed class DownhillResultScoreCalculator
         && run.IsClassified
         && run.FinishRank is > 0;
 
+    /// <summary>Maps a valid finish rank onto the configured logarithmic curve: winner 100, last place zero.</summary>
     internal double CalculatePositionScore(int rank, int fieldSize)
     {
         if (fieldSize < 2 || rank < 1 || rank > fieldSize)

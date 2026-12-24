@@ -1,4 +1,7 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Primitives;
+using RaceTrace.Api.Infrastructure;
 using RaceTrace.Api.Services;
 
 namespace RaceTrace.Api.Controllers;
@@ -37,6 +40,80 @@ public sealed class RoundsController : ControllerBase
     public async Task<IActionResult> Seasons(CancellationToken cancellationToken)
     {
         return Ok(new { items = await _rounds.ListSeasonsAsync(cancellationToken) });
+    }
+
+    /// <summary>
+    /// A track's completed rounds with the first five of each final in one category: the history
+    /// of a venue (Next Round) in one request instead of one per edition.
+    /// </summary>
+    [HttpGet("track-history")]
+    [ProducesResponseType(
+        typeof(RaceTrace.Api.Models.TrackHistoryResponseDto),
+        StatusCodes.Status200OK
+    )]
+    public async Task<IActionResult> TrackHistory(CancellationToken cancellationToken)
+    {
+        var trackId = _validator.StringAny(Request.Query, "trackId", "track_id");
+        var category = _validator.StringAny(Request.Query, "category", "categoryCode");
+        if (string.IsNullOrWhiteSpace(trackId) || string.IsNullOrWhiteSpace(category))
+        {
+            throw _validator.BadQuery("trackId and category are required.");
+        }
+        var results =
+            _results ?? throw new InvalidOperationException("ResultsService is unavailable.");
+        var rounds = await _rounds.ListRoundsAsync(
+            new QueryCollection(
+                new Dictionary<string, StringValues>
+                {
+                    ["trackId"] = trackId,
+                    ["page"] = "1",
+                    ["pageSize"] = "100",
+                }
+            ),
+            cancellationToken
+        );
+        var completed = rounds
+            .Items.Where(round =>
+                string.Equals(round.Status, "completed", StringComparison.OrdinalIgnoreCase)
+            )
+            .ToArray();
+        var finals = await Task.WhenAll(
+            completed.Select(async round =>
+            {
+                try
+                {
+                    return await results.ListPublicRoundResultsAsync(
+                        round.RoundId.ToString(CultureInfo.InvariantCulture),
+                        new QueryCollection(
+                            new Dictionary<string, StringValues>
+                            {
+                                ["category"] = category,
+                                ["sessionType"] = "final",
+                                ["page"] = "1",
+                                ["pageSize"] = "5",
+                            }
+                        ),
+                        cancellationToken
+                    );
+                }
+                catch (ApiException exception)
+                    when (exception.StatusCode == StatusCodes.Status404NotFound)
+                {
+                    // No final in this category at this round.
+                    return null;
+                }
+            })
+        );
+        return Ok(
+            new RaceTrace.Api.Models.TrackHistoryResponseDto(
+                completed
+                    .Select(
+                        (round, index) =>
+                            new RaceTrace.Api.Models.TrackEditionDto(round, finals[index])
+                    )
+                    .ToArray()
+            )
+        );
     }
 
     [HttpGet("{roundId}")]

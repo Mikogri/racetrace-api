@@ -64,6 +64,7 @@ public sealed class RidersService
         _history = new RiderHistoryQueries(validator, domainQueries);
     }
 
+    /// <summary>Aggregates matching rider results and metrics, then returns the requested filtered and sorted page.</summary>
     public async Task<ListResponse<JsonObject>> ListRidersAsync(
         IQueryCollection queryString,
         CancellationToken cancellationToken
@@ -124,6 +125,7 @@ public sealed class RidersService
         );
     }
 
+    /// <summary>Resolves up to 200 distinct numeric UCI IDs to internal rider IDs; unmatched IDs are omitted.</summary>
     public async Task<JsonObject> ResolveUciIdsAsync(
         string[] requestedUciIds,
         CancellationToken cancellationToken

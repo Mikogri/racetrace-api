@@ -25,6 +25,21 @@ public sealed class CalculationIdentityTests
     }
 
     [Fact]
+    public void WinForecastHasIndependentCalculationIdentityWithoutRatingDependency()
+    {
+        var context = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        context.Request.Path = "/api/v1/podium-predictor";
+        var identity = RequestCalculationIdentity.Algorithm(context);
+        var version = AlgorithmCatalog.Current.VersionLabel(identity);
+        Assert.Contains("race-win=pace-risk-win-v1", version);
+        Assert.DoesNotContain("rating=", version);
+        Assert.Contains(
+            "podium=ridge-monte-carlo-v1",
+            AlgorithmCatalog.Current.VersionLabel("fantasy")
+        );
+    }
+
+    [Fact]
     public void ConfigurationHashIsIndependentOfPropertyOrderButChangesWithWeights()
     {
         Assert.Equal(

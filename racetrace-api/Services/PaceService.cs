@@ -35,6 +35,7 @@ public sealed class PaceService
         );
     }
 
+    /// <summary>Returns category-labelled sector observations from eligible prepared runs using the production Pace calculator.</summary>
     internal IReadOnlyList<RiderSectorObservation> CalculateSectorObservations(
         IReadOnlyList<PacePrecomputedSessionData> sessions,
         IReadOnlyDictionary<string, string?> categoriesBySessionId
@@ -78,7 +79,7 @@ public sealed class PaceService
             .ToArray();
     }
 
-    // Reuse the same run construction and incident detector for historical experiments.
+    /// <summary>Reconstructs session fields from raw results and returns per-run Pace and incident diagnostics.</summary>
     internal IReadOnlyList<RiderSessionPaceObservation> CalculateSessionPaceObservations(
         RankingDataBundle bundle
     )
@@ -200,6 +201,7 @@ public sealed class PaceService
             ));
     }
 
+    /// <summary>Loads missing field measurements and calculates each selected rider's Pace, Consistency, Rating and evidence.</summary>
     public async Task<IReadOnlyDictionary<string, RiderPerformanceMetricValues>> CalculateAsync(
         IReadOnlyList<JsonObject> selectedResults,
         RiderMetricsContext context,
@@ -459,6 +461,7 @@ public sealed class PaceService
             );
     }
 
+    /// <summary>Prepares full session fields from typed results and splits, then keeps the selected rider-session inputs.</summary>
     internal static IReadOnlyList<PacePrecomputedSessionData> PrepareInputSessions(
         RankingReadData data,
         IReadOnlyList<JsonObject> measurements,
@@ -533,18 +536,26 @@ public sealed class PaceService
     internal IReadOnlyDictionary<string, RiderPerformanceMetricValues> CalculatePrecomputed(
         IReadOnlyList<JsonObject> selectedResults,
         IReadOnlyList<PacePrecomputedSessionData> precomputedSessions,
-        IReadOnlyList<JsonObject>? availableSessions = null
+        IReadOnlyList<JsonObject>? availableSessions = null,
+        Dictionary<PacePrecomputedSessionData, RiderSessionPaceResult>? preparedPace = null
     ) =>
         CalculatePrecomputed(
             selectedResults.Select(RankingReadResult.FromLegacy).ToArray(),
             precomputedSessions,
-            availableSessions
+            availableSessions,
+            preparedPace
         );
 
+    internal IReadOnlyList<PacePrecomputedSessionData> PrepareReusableFields(
+        IReadOnlyList<PacePrecomputedSessionData> sessions
+    ) => _paceCalculator.PrepareField(sessions);
+
+    /// <summary>Runs the metric calculators on prepared session inputs without fetching measurements again.</summary>
     internal IReadOnlyDictionary<string, RiderPerformanceMetricValues> CalculatePrecomputed(
         IReadOnlyList<RankingReadResult> selectedResults,
         IReadOnlyList<PacePrecomputedSessionData> precomputedSessions,
-        IReadOnlyList<JsonObject>? availableSessions = null
+        IReadOnlyList<JsonObject>? availableSessions = null,
+        Dictionary<PacePrecomputedSessionData, RiderSessionPaceResult>? preparedPace = null
     )
     {
         using var measurement = ApiTelemetry.Measure("rating");
@@ -578,8 +589,11 @@ public sealed class PaceService
                 )
             )
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var applicableSessions = _paceCalculator
-            .PrepareField(precomputedSessions)
+        var applicableSessions = (
+            preparedPace is null
+                ? _paceCalculator.PrepareField(precomputedSessions)
+                : precomputedSessions
+        )
             .Where(session =>
                 !DownhillPaceCalculator.IsDisqualified(session.Run.Status)
                 && selectedSessionRiderKeys.Contains(
@@ -622,7 +636,17 @@ public sealed class PaceService
                 Array.Empty<PacePrecomputedSessionData>()
             );
             var sessionPaceResults = riderSessions
-                .Select(_paceCalculator.CalculatePrecomputedSession)
+                .Select(session =>
+                {
+                    if (preparedPace is null)
+                        return _paceCalculator.CalculatePrecomputedSession(session);
+                    if (!preparedPace.TryGetValue(session, out var pace))
+                    {
+                        pace = _paceCalculator.CalculatePrecomputedSession(session);
+                        preparedPace.Add(session, pace);
+                    }
+                    return pace;
+                })
                 .ToArray();
             var consistencyRuns = riderSessions
                 .Zip(sessionPaceResults)

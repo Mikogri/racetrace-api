@@ -167,6 +167,23 @@ public sealed class ChartStatisticsTests
         Assert.Equal(2.5m, summary[0].AverageGap);
         Assert.Equal(4, summary[0].SamplesCount);
         Assert.Null(summary[1].AverageGap);
+        Assert.All(summary.Take(2), sector => Assert.False(sector.IsFinishSector));
+    }
+
+    [Fact]
+    public void SectorSummaryEndsWithTheFinishSectorAcrossTracks()
+    {
+        var summary = CompareService.SummarizeSectorGaps([
+            new(1, "A", 1, false, 1m, 1),
+            new(1, "A", 2, false, 1m, 1),
+            new(1, "A", 3, true, 1m, 1),
+            new(2, "B", 4, true, 4m, 3),
+        ]);
+        var finish = summary[^1];
+        Assert.True(finish.IsFinishSector);
+        Assert.Equal(3, finish.SectorIndex);
+        Assert.Equal(3.25m, finish.AverageGap);
+        Assert.Equal(4, finish.SamplesCount);
     }
 
     [Fact]

@@ -33,11 +33,13 @@ internal sealed class DownhillRatingCalculator
         }
     }
 
+    /// <summary>Returns Rating from Pace and Consistency, redistributing the inactive ResultScore weight.</summary>
     public RatingResult Calculate(double pace, double consistency)
     {
         return Calculate(pace, consistency, resultScore: null);
     }
 
+    /// <summary>Combines available components with normalized weights and returns raw and contrast-adjusted Rating.</summary>
     public RatingResult Calculate(double pace, double consistency, double? resultScore)
     {
         pace = Clamp(pace, 0, 100);
@@ -66,6 +68,7 @@ internal sealed class DownhillRatingCalculator
         );
     }
 
+    /// <summary>Applies the configured tanh contrast around 50 while keeping Rating within 0–100.</summary>
     internal double ApplyRatingContrast(double rawRating)
     {
         rawRating = Clamp(rawRating, 0, 100);

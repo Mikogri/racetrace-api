@@ -113,6 +113,10 @@ public static class ServiceCollectionExtensions
                 new ApiReadOutputCachePolicy(TimeSpan.FromSeconds(60))
             );
             options.AddPolicy("analytics", new ApiReadOutputCachePolicy(TimeSpan.FromMinutes(5)));
+            options.AddPolicy(
+                "hall-of-fame",
+                new ApiReadOutputCachePolicy(TimeSpan.FromMinutes(5))
+            );
         });
         return services;
     }
@@ -156,6 +160,9 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ResultsService>();
         services.AddScoped<SessionsService>();
         services.AddScoped<RidersService>();
+        services.AddScoped<RaceTrace.Api.Features.HallOfFame.HallOfFameService>();
+        services.AddScoped<RaceTrace.Api.Features.Transfers.TransfersService>();
+        services.AddScoped<RaceTrace.Api.Features.SeasonInsights.SeasonInsightsService>();
         services.AddScoped<RankingService>();
         services.AddScoped<HomeRankingService>();
         services.AddScoped<FilterOptionsService>();

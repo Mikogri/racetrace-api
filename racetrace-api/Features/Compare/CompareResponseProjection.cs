@@ -190,20 +190,42 @@ internal static class CompareResponseProjection
 
     internal static IReadOnlyList<CompareSectorGapSummaryDto> SummarizeSectorGaps(
         IEnumerable<CompareAverageSectorGapDto> sectors
-    ) =>
-        sectors
-            .Where(sector => !sector.IsFinishSector)
+    )
+    {
+        var all = sectors as IReadOnlyCollection<CompareAverageSectorGapDto> ?? sectors.ToArray();
+        var summary = all.Where(sector => !sector.IsFinishSector)
             .GroupBy(sector => sector.SectorIndex)
             .OrderBy(group => group.Key)
-            .Select(group => new CompareSectorGapSummaryDto(
-                group.Key,
-                group.Sum(sector => sector.SamplesCount) == 0
+            .Select(group => Weighted(group.Key, group, false))
+            .ToList();
+        // The finish sector's index differs by track (tracks have different split counts), so
+        // every track's finish sector is averaged into one entry after the others.
+        var finish = all.Where(sector => sector.IsFinishSector).ToArray();
+        if (finish.Length > 0)
+        {
+            summary.Add(
+                Weighted((summary.Count == 0 ? 0 : summary[^1].SectorIndex) + 1, finish, true)
+            );
+        }
+        return summary;
+
+        static CompareSectorGapSummaryDto Weighted(
+            int index,
+            IEnumerable<CompareAverageSectorGapDto> group,
+            bool isFinish
+        )
+        {
+            var samples = group.Sum(sector => sector.SamplesCount);
+            return new CompareSectorGapSummaryDto(
+                index,
+                samples == 0
                     ? null
-                    : group.Sum(sector => sector.AverageGap * sector.SamplesCount)
-                        / group.Sum(sector => sector.SamplesCount),
-                group.Sum(sector => sector.SamplesCount)
-            ))
-            .ToArray();
+                    : group.Sum(sector => sector.AverageGap * sector.SamplesCount) / samples,
+                samples,
+                isFinish
+            );
+        }
+    }
 
     private static CompareSessionDto BuildSession(
         string sessionId,

@@ -2,6 +2,7 @@ namespace RaceTrace.Api.Services;
 
 internal sealed partial class DownhillPaceCalculator
 {
+    /// <summary>Filters valid positive values and returns sorted data, medians, robust dispersion and the two best values.</summary>
     private static FieldStatistics BuildFieldStatistics(IReadOnlyCollection<double> input)
     {
         var values = input
@@ -61,6 +62,7 @@ internal sealed partial class DownhillPaceCalculator
         );
     }
 
+    /// <summary>Finds a one-based time or speed rank by binary search, preserving ties; invalid values return null.</summary>
     private static int? CalculateRank(
         double? value,
         FieldStatistics statistics,
@@ -93,6 +95,7 @@ internal sealed partial class DownhillPaceCalculator
         return MedianSorted(input.OrderBy(value => value).ToArray());
     }
 
+    /// <summary>Returns the median of ascending values without sorting again, or zero for an empty array.</summary>
     private static double MedianSorted(double[] values)
     {
         if (values.Length == 0)

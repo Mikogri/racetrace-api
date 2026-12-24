@@ -87,6 +87,9 @@ public sealed record PodiumPredictionRiderDto(
     decimal Confidence
 )
 {
+    public decimal Potential { get; init; }
+    public decimal Risk { get; init; }
+    public decimal DnfProbability { get; init; }
     public decimal WinProbability { get; init; }
 
     public decimal Top5Probability { get; init; }
@@ -117,5 +120,5 @@ public sealed record PodiumPredictionResponseDto(
     IReadOnlyList<PodiumPredictionRiderDto> Items
 )
 {
-    public string ModelVersion { get; init; } = "ridge-monte-carlo-v1";
+    public string ModelVersion { get; init; } = "pace-risk-win-v1";
 }

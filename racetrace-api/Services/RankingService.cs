@@ -79,6 +79,7 @@ public sealed class RankingService
         _provenance = provenance;
     }
 
+    /// <summary>Returns a filtered, sorted ranking page with optional position changes against a baseline context.</summary>
     public async Task<RankingResponseDto> ListRankingAsync(
         IQueryCollection queryString,
         CancellationToken cancellationToken
@@ -249,6 +250,7 @@ public sealed class RankingService
         );
     }
 
+    /// <summary>Reuses or computes a ranking snapshot, sharing concurrent work and checking source revisions when enabled.</summary>
     internal async Task<RankingSnapshot> BuildSnapshotAsync(
         RiderMetricsContext context,
         CancellationToken cancellationToken,

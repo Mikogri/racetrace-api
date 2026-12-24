@@ -13,6 +13,7 @@ public sealed class RankingPreaggregationService(ISupabaseRestClient supabase)
         "pace-field-v1:" + AlgorithmCatalog.Current.Fingerprint("pace");
     public static string IncidentVersion => IncidentAnnotationCache.Version;
 
+    /// <summary>Rebuilds a session's database source package and returns whether input splits were stored.</summary>
     public async Task<bool> RefreshAsync(string sessionId, CancellationToken cancellationToken)
     {
         using var measurement = ApiTelemetry.Measure("preaggregation_rebuild");
@@ -33,6 +34,7 @@ public sealed class RankingPreaggregationService(ISupabaseRestClient supabase)
             is not null;
     }
 
+    /// <summary>Explicitly stores experimental incident annotations for the current source revision; normal reads remain dynamic.</summary>
     public async Task<bool> PrepareIncidentsAsync(
         string sessionId,
         CancellationToken cancellationToken

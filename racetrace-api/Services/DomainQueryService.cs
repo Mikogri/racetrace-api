@@ -435,6 +435,7 @@ public sealed class DomainQueryService
         return Ids(await GetMatchingSessionsAsync(filters, role, cancellationToken));
     }
 
+    /// <summary>Reads raw ranking inputs through the RPC and restricts the returned bundle to the requested categories.</summary>
     public async Task<RankingDataBundle> GetRankingDataAsync(
         RiderMetricsContext filters,
         string? riderQuery = null,
@@ -459,6 +460,7 @@ public sealed class DomainQueryService
         return RestrictToCategories(ParseRankingDataBundle(response), filters);
     }
 
+    /// <summary>Tries to read reusable session packages, optionally including splits; null requests the raw-data fallback.</summary>
     internal Task<RiderDetailDataBundle?> GetRankingPreaggregatesAsync(
         IReadOnlyList<JsonObject> sessions,
         string? riderQuery = null,
@@ -482,6 +484,7 @@ public sealed class DomainQueryService
         string? nation
     ) => RankingInputPackageReader.MatchesRankingRider(rider, riderQuery, nation);
 
+    /// <summary>Reads a complete rider input bundle, falling back to the legacy RPC when the new input is unavailable or incomplete.</summary>
     internal async Task<RiderDetailDataBundle> GetRiderDetailDataAsync(
         RiderMetricsContext filters,
         string riderId,
@@ -534,6 +537,7 @@ public sealed class DomainQueryService
         return RestrictToCategories(ParseRiderDetailDataBundle(response), filters);
     }
 
+    /// <summary>Returns rider point totals for selected sessions, using a raw summary when the cached summary is unavailable.</summary>
     internal async Task<JsonObject[]> GetPointsSummaryAsync(
         RiderMetricsContext filters,
         IReadOnlyList<JsonObject> sessions,

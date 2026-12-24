@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.Json.Nodes;
 using RaceTrace.Api.Models;
 using RaceTrace.Api.Services;
@@ -15,7 +14,7 @@ internal sealed record HistoricalRound(
     public int Year => Round.Int("season_year")!.Value;
     public int Number => Round.Int("round_number") ?? 0;
     public DateTimeOffset Start =>
-        DateTimeOffset.Parse(Round.String("start_date")!, CultureInfo.InvariantCulture);
+        RacePredictionInputs.ParseDate(Round.String("start_date"))!.Value;
     public string TrackId => Round.String("track_id")!;
     public bool WorldCup => Round.Object("competition_levels")?.String("code") == "world_cup";
     public string Venue => Round.Object("tracks")?.String("venue") ?? TrackId;
@@ -35,15 +34,10 @@ internal static class HistoricalData
         ?? "";
 
     public static DateTimeOffset SessionDate(JsonObject session) =>
-        DateTimeOffset.TryParse(
-            session.String("session_date"),
-            CultureInfo.InvariantCulture,
-            out var date
-        )
-            ? date
-            : throw new InvalidOperationException(
-                $"Session {session.String("id")} has no date; cannot guarantee cutoff."
-            );
+        RacePredictionInputs.SessionDate(session)
+        ?? throw new InvalidOperationException(
+            $"Session {session.String("id")} has no date; cannot guarantee cutoff."
+        );
 
     public static RankingDataBundle Combine(
         IEnumerable<HistoricalRound> rounds,
