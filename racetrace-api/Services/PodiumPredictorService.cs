@@ -100,15 +100,19 @@ public sealed class PodiumPredictorService
 
         // All prior WC/WCH rounds are available to the model. Selection is based on date,
         // never the current ranking or an aggregate from the previous season.
-        var calendar = (
-            await _supabase.GetAsync(
-                new SupabaseQuery("rounds")
-                    .Select(CalendarSelect)
-                    .Filter("season_year", "lte", season)
-                    .Limit(1000),
-                cancellationToken: cancellationToken
-            )
-        )
+        var categoryTask = _domainQueries.FindCategoryIdByCodeAsync(
+            categoryCode,
+            cancellationToken: cancellationToken
+        );
+        var calendarTask = _supabase.GetAsync(
+            new SupabaseQuery("rounds")
+                .Select(CalendarSelect)
+                .Filter("season_year", "lte", season)
+                .Limit(1000),
+            cancellationToken: cancellationToken
+        );
+        await Task.WhenAll(calendarTask, categoryTask);
+        var calendar = (await calendarTask)
             .Data.Where(round =>
                 RacePredictionInputs.Competition(round) is "world_cup" or "world_championship"
                 && !string.Equals(
@@ -126,17 +130,16 @@ public sealed class PodiumPredictorService
             )
             .ToDictionary(round => round.String("id")!);
         roundMap[targetId] = target;
-        var categoryId = await _domainQueries.FindCategoryIdByCodeAsync(
-            categoryCode,
-            cancellationToken: cancellationToken
-        );
+        var categoryId = await categoryTask;
         if (categoryId is null)
             return Response(target, []);
 
         var sessions = (
             await _supabase.GetAsync(
                 new SupabaseQuery("sessions")
-                    .Select(DomainQueryService.SessionSelect)
+                    .Select(
+                        "id,round_id,category_id,session_type,name,session_date,round_categories(categories(code),rounds(conditions(name),competition_levels(priority)))"
+                    )
                     .In("round_id", roundMap.Keys)
                     .Filter("category_id", "eq", categoryId),
                 cancellationToken: cancellationToken
@@ -159,35 +162,12 @@ public sealed class PodiumPredictorService
         if (selectedSessions.Length == 0)
             return Response(target, []);
 
-        var context = new RiderMetricsContext(
-            null,
+        var (bundle, observations) = await ReadPredictionInputsAsync(
+            selectedSessions,
             categoryCode,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null
-        )
-        {
-            CategoryCodes = [categoryCode],
-        };
-        var bundle = await _domainQueries.GetRankingDataAsync(
-            context,
-            resolvedSessionIds: selectedSessions.Select(session => session.String("id")!),
-            cancellationToken: cancellationToken
+            cancellationToken
         );
-        // Use the authoritative session metadata (conditions and complete class/track context),
-        // as in the backtest. The full category field is required to calculate local Pace.
-        bundle = bundle with
-        {
-            Sessions = selectedSessions,
-        };
         cancellationToken.ThrowIfCancellationRequested();
-        var observations = _pace.CalculateSessionPaceObservations(bundle);
         var history = RacePredictionInputs.BuildRuns(
             bundle,
             observations,
@@ -432,6 +412,78 @@ public sealed class PodiumPredictorService
         Math.Round((decimal)value, 2, MidpointRounding.AwayFromZero);
 
     private static decimal Percent(double probability) => Rounded(100 * probability);
+
+    // A session must use one complete field. Only uncached sessions need raw results and splits.
+    private async Task<(
+        RankingDataBundle Data,
+        IReadOnlyList<RiderSessionPaceObservation> Observations
+    )> ReadPredictionInputsAsync(
+        JsonObject[] selectedSessions,
+        string categoryCode,
+        CancellationToken cancellationToken
+    )
+    {
+        var packages = await _domainQueries.GetRankingPreaggregatesAsync(
+            selectedSessions,
+            includeSplits: false,
+            allowPartial: true,
+            cancellationToken: cancellationToken
+        );
+        if (packages is null)
+        {
+            var source = await ReadRawAsync(selectedSessions);
+            return (source, _pace.CalculateSessionPaceObservations(source));
+        }
+        // A DNF can carry an incident even if it has no numeric Pace.
+        var observations = _pace.CalculateSessionPaceObservations(
+            packages.PaceSessions,
+            includeUnscored: true
+        );
+        var bundle = packages.Data with { Sessions = selectedSessions };
+        var available = packages.Data.Sessions.Select(row => row.String("id")!).ToHashSet();
+        var missing = selectedSessions
+            .Where(row => !available.Contains(row.String("id")!))
+            .ToArray();
+        if (missing.Length == 0)
+            return (bundle, observations);
+        var fallback = await ReadRawAsync(missing);
+        return (
+            bundle with
+            {
+                Results = [.. bundle.Results, .. fallback.Results],
+                PointsByResultId = bundle
+                    .PointsByResultId.Concat(fallback.PointsByResultId)
+                    .ToDictionary(),
+            },
+            [.. observations, .. _pace.CalculateSessionPaceObservations(fallback)]
+        );
+
+        async Task<RankingDataBundle> ReadRawAsync(JsonObject[] missing)
+        {
+            var context = new RiderMetricsContext(
+                null,
+                categoryCode,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null
+            )
+            {
+                CategoryCodes = [categoryCode],
+            };
+            var source = await _domainQueries.GetRankingDataAsync(
+                context,
+                resolvedSessionIds: missing.Select(session => session.String("id")!),
+                cancellationToken: cancellationToken
+            );
+            return source with { Sessions = missing };
+        }
+    }
 
     internal static bool IsJuniorCategory(string categoryCode) =>
         string.Equals(categoryCode, "JM", StringComparison.OrdinalIgnoreCase)

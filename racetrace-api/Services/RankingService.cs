@@ -79,6 +79,35 @@ public sealed class RankingService
         _provenance = provenance;
     }
 
+    /// <summary>Uses the shared ranking snapshot and the same points ordering without building a public ranking page.</summary>
+    internal async Task<Dictionary<long, decimal?>> SeasonRatingsAsync(
+        int season,
+        string category,
+        int limit,
+        CancellationToken cancellationToken
+    )
+    {
+        var query = new QueryCollection(
+            new Dictionary<string, StringValues>
+            {
+                ["season"] = season.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                ["category"] = category,
+            }
+        );
+        var context = await _domainQueries.ParseMetricsContextAsync(
+            query,
+            _validator,
+            cancellationToken
+        );
+        var snapshot = await BuildSnapshotAsync(context, cancellationToken);
+        return SortRows(snapshot.Rows, "points", true)
+            .Take(limit)
+            .ToDictionary(
+                row => PublicDtoMapping.Long(row.String("rider_id")),
+                row => row.Decimal("rating")
+            );
+    }
+
     /// <summary>Returns a filtered, sorted ranking page with optional position changes against a baseline context.</summary>
     public async Task<RankingResponseDto> ListRankingAsync(
         IQueryCollection queryString,

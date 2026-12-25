@@ -7,6 +7,10 @@ namespace RaceTrace.Api.Services;
 
 public sealed class SeasonSummaryService
 {
+    private const string CalendarSelect =
+        "id,context_name,season_year,round_number,track_id,start_date,end_date,status,competition_level_id,"
+        + "tracks(id,name,venue,country_code,length_m,avg_slope),"
+        + "competition_levels(id,code,name,priority)";
     private const int SummaryListSize = 5;
 
     private readonly ISupabaseRestClient _supabase;
@@ -30,15 +34,95 @@ public sealed class SeasonSummaryService
         _timeProvider = timeProvider;
     }
 
+    /// <summary>Calendar and countdown without loading result sessions, winners or standings.</summary>
+    public async Task<NextRoundContextDto> GetNextRoundAsync(
+        int season,
+        CancellationToken cancellationToken
+    )
+    {
+        ValidateSeason(season);
+        var calendar = await CalendarAsync(season - 1, season + 1, cancellationToken);
+        var now = _timeProvider.GetUtcNow();
+        var requested = calendar.Where(row => row.Int("season_year") == season).ToArray();
+        var target =
+            UpcomingRound(requested, now)
+            ?? calendar.FirstOrDefault(row =>
+                row.Int("season_year") > season
+                && (row.String("status") is "scheduled" or "confirmed" or "live")
+                && PublicDtoMapping.Date(row.String("start_date"))
+                    >= DateOnly.FromDateTime(now.UtcDateTime)
+            );
+        target ??= (
+            await LoadRoundsAsync(season + 1, cancellationToken, future: true)
+        ).FirstOrDefault();
+        var last = requested.LastOrDefault(row =>
+            RoundsService.RoundStatus(row, now) == "completed"
+        );
+        var completed = last is null ? null : ToRoundDto(last, now);
+        if (target is null)
+            return new(null, completed, [], null, requested.Length);
+        var next = ToRoundDto(target, now);
+        // A skipped calendar year requires the two countdown seasons of the actual target.
+        IReadOnlyList<JsonObject> relevant = calendar;
+        if (next.Season > season + 1)
+        {
+            relevant = await CalendarAsync(next.Season - 1, next.Season, cancellationToken);
+        }
+        var rounds = relevant
+            .Where(row => row.Int("season_year") == next.Season)
+            .Select(row => ToRoundDto(row, now))
+            .ToArray();
+        var waitSince = relevant
+            .Where(row =>
+                row.Int("season_year") >= next.Season - 1
+                && row.Int("season_year") <= next.Season
+                && RoundsService.RoundStatus(row, now) == "completed"
+            )
+            .Select(row =>
+                PublicDtoMapping.Date(row.String("end_date") ?? row.String("start_date"))
+            )
+            .Where(end => end < next.StartDate)
+            .Max();
+        return new(next, completed, rounds, waitSince, requested.Length);
+    }
+
+    private async Task<IReadOnlyList<JsonObject>> CalendarAsync(
+        int from,
+        int through,
+        CancellationToken token
+    )
+    {
+        var query = new SupabaseQuery("rounds")
+            .Select(CalendarSelect)
+            .Filter("season_year", "gte", from)
+            .Filter("season_year", "lte", through)
+            .Add("order", "start_date.asc.nullslast,id.asc");
+        var response = await _supabase.GetAsync(query, cancellationToken: token);
+        foreach (var row in response.Data)
+            ResultEmbedMapping.NormalizeRoundEmbed(row);
+        return response.Data;
+    }
+
+    private static JsonObject? UpcomingRound(IEnumerable<JsonObject> rounds, DateTimeOffset now)
+    {
+        var today = DateOnly.FromDateTime(now.UtcDateTime);
+        return rounds
+            .Where(round =>
+                RoundsService.RoundStatus(round, now) == "upcoming"
+                && PublicDtoMapping.Date(round.String("start_date")) is { } startDate
+                && startDate >= today
+            )
+            .OrderBy(round => PublicDtoMapping.Date(round.String("start_date")))
+            .ThenBy(round => PublicDtoMapping.Long(round.String("id")))
+            .FirstOrDefault();
+    }
+
     public async Task<SeasonOverviewResponseDto> GetOverviewAsync(
         int season,
         CancellationToken cancellationToken
     )
     {
-        if (season is < 1990 or > 2100)
-        {
-            throw _validator.BadQuery("season must be between 1990 and 2100.");
-        }
+        ValidateSeason(season);
 
         var rounds = await LoadRoundsAsync(season, cancellationToken);
         var roundIds = rounds
@@ -56,20 +140,7 @@ public sealed class SeasonSummaryService
             .ToArray();
         var finalWinnersTask = LoadFinalWinnerIdsAsync(finalSessionIds, cancellationToken);
         var now = _timeProvider.GetUtcNow();
-        var today = DateOnly.FromDateTime(now.UtcDateTime);
-        var nextRound = rounds
-            .Where(round =>
-                string.Equals(
-                    RoundsService.RoundStatus(round, now),
-                    "upcoming",
-                    StringComparison.OrdinalIgnoreCase
-                )
-                && PublicDtoMapping.Date(round.String("start_date")) is { } startDate
-                && startDate >= today
-            )
-            .OrderBy(round => PublicDtoMapping.Date(round.String("start_date")))
-            .ThenBy(round => PublicDtoMapping.Long(round.String("id")))
-            .FirstOrDefault();
+        var nextRound = UpcomingRound(rounds, now);
         if (nextRound is null)
             nextRound = (
                 await LoadRoundsAsync(season, cancellationToken, future: true)
@@ -220,15 +291,18 @@ public sealed class SeasonSummaryService
         );
     }
 
+    private void ValidateSeason(int season)
+    {
+        if (season is < 1990 or > 2100)
+            throw _validator.BadQuery("season must be between 1990 and 2100.");
+    }
+
     internal int ReadSeason(IQueryCollection queryString)
     {
         var season =
             _validator.IntAny(queryString, "season", "seasonYear", "season_year")
             ?? _timeProvider.GetUtcNow().Year;
-        if (season is < 1990 or > 2100)
-        {
-            throw _validator.BadQuery("season must be between 1990 and 2100.");
-        }
+        ValidateSeason(season);
 
         return season;
     }
@@ -293,12 +367,7 @@ public sealed class SeasonSummaryService
     )
     {
         var query = new SupabaseQuery("rounds")
-            .Select(
-                "id,context_name,season_year,round_number,track_id,start_date,end_date,status,competition_level_id,"
-                    + "tracks(id,name,venue,country_code,length_m,avg_slope),"
-                    + "competition_levels(id,code,name,priority),"
-                    + "round_categories(category_id,categories(id,code,name))"
-            )
+            .Select(CalendarSelect + ",round_categories(category_id,categories(id,code,name))")
             .Filter("season_year", future ? "gt" : "eq", season)
             .Add("order", "start_date.asc.nullslast,id.asc");
         if (future)

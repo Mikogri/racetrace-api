@@ -4,6 +4,8 @@ Publiczny Win Predictor i Fantasy korzystają z tych samych wejść sportowych, 
 
 ## Win Predictor
 
+Prognoza używa pakietów wejściowych rankingu (`get_ranking_input_packages` bez surowych splitów), nie zapisanych wcześniej prognoz ani ocen. Dla każdej sesji, której brakuje, pobiera pełną stawkę i splity przez `get_ranking_data`; nie łączy dwóch źródeł w jednej sesji. Zachowuje też incydenty przejazdów bez liczbowego Pace (np. DNF). Zmiana modelu nadal nie wymaga przebudowy pakietów.
+
 Endpoint `GET /api/v1/podium-predictor` zachowuje adres i istniejące pola odpowiedzi, ale zwraca model `pace-risk-win-v1` posortowany według `winProbability`. UI pokazuje Potential, Risk i Win. Zwracamy do 10 riderów z maksymalnie 30 symulowanych; suma prawdopodobieństw widocznych riderów może być mniejsza niż 100%. Fantasy pozostaje na `ridge-monte-carlo-v1`, a jego fingerprint nie zależy od nowego modelu.
 
 `RacePredictionInputs` używa pełnego pola sesji danej kategorii oraz istniejącego kalkulatora Pace i detektora incydentów. Historyczne sesje WC/WCH muszą pochodzić sprzed rundy docelowej. Z bieżącego weekendu mogą wejść wyłącznie wyniki niefinałowe dostępne do daty obliczenia, nie później niż w dniu finału. Nieznane daty nie stanowią dowodu. DNS i DSQ nie są klasyfikowane jako wypadki; DNF stanowi osobną ekspozycję. Przejazd z incydentem/DNF dostarcza dowodu tempa tylko z co najmniej trzech poprawnych lub odzyskanych sektorów, ze zmniejszoną wagą. Nie wykorzystujemy Ratingu, Consistency, danych zdrowotnych ani docelowego finału.

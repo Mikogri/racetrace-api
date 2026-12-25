@@ -15,6 +15,15 @@ public sealed class SeasonsController : ControllerBase
         _seasons = seasons;
     }
 
+    [HttpGet("{season:int}/next-round")]
+    [OutputCache(PolicyName = "season-overview")]
+    [ProducesResponseType(
+        typeof(RaceTrace.Api.Models.NextRoundContextDto),
+        StatusCodes.Status200OK
+    )]
+    public async Task<IActionResult> NextRound(int season, CancellationToken cancellationToken) =>
+        Ok(await _seasons.GetNextRoundAsync(season, cancellationToken));
+
     [HttpGet("{season:int}/overview")]
     [OutputCache(PolicyName = "season-overview")]
     [ProducesResponseType(

@@ -122,3 +122,11 @@ public sealed record PodiumPredictionResponseDto(
 {
     public string ModelVersion { get; init; } = "pace-risk-win-v1";
 }
+
+public sealed record NextRoundContextDto(
+    SeasonSummaryRoundDto? NextRound,
+    SeasonSummaryRoundDto? LastCompletedRound,
+    IReadOnlyList<SeasonSummaryRoundDto> Calendar,
+    DateOnly? WaitSince,
+    int RequestedRoundsCount
+);

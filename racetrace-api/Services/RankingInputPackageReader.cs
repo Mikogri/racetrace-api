@@ -32,7 +32,8 @@ internal sealed class RankingInputPackageReader(
         string? nation = null,
         SupabaseRole role = SupabaseRole.Anon,
         CancellationToken cancellationToken = default,
-        bool includeSplits = true
+        bool includeSplits = true,
+        bool allowPartial = false
     )
     {
         var sessionIds = sessions
@@ -104,7 +105,7 @@ internal sealed class RankingInputPackageReader(
             .Where(id => !string.IsNullOrWhiteSpace(id))
             .Select(id => id!)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        if (sessionIds.Any(id => !cachedSessionIds.Contains(id)))
+        if (!allowPartial && sessionIds.Any(id => !cachedSessionIds.Contains(id)))
         {
             ApiTelemetry.Cache("preaggregation", "unavailable");
             ApiTelemetry.Cache("preaggregation", "fallback");

@@ -6,6 +6,31 @@ namespace RaceTrace.Api.Tests;
 
 public sealed class PaceServiceSectorTests
 {
+    [Fact]
+    public void PredictorRetainsUnscoredDnfWithoutAddingItToScoredAnalytics()
+    {
+        var service = new PaceService(null!);
+        var run = new PacePrecomputedSessionData(
+            "12",
+            "round:1:category:2",
+            "2",
+            PaceSessionType.Final,
+            new PaceRiderRun("33", [], IsClassified: false, Status: "DNF"),
+            0,
+            [],
+            null,
+            null,
+            null,
+            []
+        );
+        Assert.Empty(service.CalculateSessionPaceObservations([run]));
+        var observed = Assert.Single(
+            service.CalculateSessionPaceObservations([run], includeUnscored: true)
+        );
+        Assert.Equal("33", observed.RiderId);
+        Assert.Null(observed.Result.Pace);
+    }
+
     [Theory]
     [InlineData("DSQ")]
     [InlineData("DNS")]

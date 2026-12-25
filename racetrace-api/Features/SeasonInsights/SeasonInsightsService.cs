@@ -54,14 +54,11 @@ public sealed class SeasonInsightsService(
             [],
             null
         );
-        var categoryId = await domain.FindCategoryIdByCodeAsync(
+        var categoryTask = domain.FindCategoryIdByCodeAsync(
             category,
             cancellationToken: cancellationToken
         );
-        if (categoryId is null)
-            return empty;
-
-        var roundRows = await supabase.GetAsync(
+        var roundsTask = supabase.GetAsync(
             new SupabaseQuery("rounds")
                 .Select(
                     "id,round_number,start_date,is_season_final_round,competition_level_id,"
@@ -70,6 +67,11 @@ public sealed class SeasonInsightsService(
                 .Filter("season_year", "eq", season),
             cancellationToken: cancellationToken
         );
+        await Task.WhenAll(categoryTask, roundsTask);
+        var categoryId = await categoryTask;
+        if (categoryId is null)
+            return empty;
+        var roundRows = await roundsTask;
         var rounds = roundRows
             .Data.Select(row =>
             {
@@ -112,37 +114,12 @@ public sealed class SeasonInsightsService(
             .Where(session => RankedTypes.Contains(session.Type))
             .ToArray();
 
-        var results = new List<InsightResult>();
-        foreach (var batch in sessions.Chunk(IdBatch))
-        {
-            for (var offset = 0; ; offset += PageSize)
-            {
-                var page = await supabase.GetAsync(
-                    new SupabaseQuery("results")
-                        .Select(
-                            "id,session_id,rider_id,position,race_time_ms,status,is_classified,"
-                                + "riders(first_name,last_name,nation),"
-                                + "time_splits(split_index,race_time),"
-                                + "result_points(points_system_id,points_awarded)"
-                        )
-                        .In(
-                            "session_id",
-                            batch.Select(session =>
-                                session.Id.ToString(CultureInfo.InvariantCulture)
-                            )
-                        )
-                        .Order("id", descending: false)
-                        .Limit(PageSize)
-                        .Offset(offset),
-                    cancellationToken: cancellationToken
-                );
-                results.AddRange(page.Data.Select(ToResult).OfType<InsightResult>());
-                if (page.Data.Count < PageSize)
-                    break;
-            }
-        }
-
-        var systemRows = await supabase.GetAsync(
+        var resultsTask = ReadResultsAsync(sessions, cancellationToken);
+        var ratingsTask =
+            sessions.Length == 0
+                ? Task.FromResult<Dictionary<long, decimal?>>([])
+                : ReadRatingsAsync(season, category, cancellationToken);
+        var systemsTask = supabase.GetAsync(
             new SupabaseQuery("points_systems")
                 .Select(
                     "id,competition_level_id,competition_rank_id,competition_levels(code,name),"
@@ -155,6 +132,10 @@ public sealed class SeasonInsightsService(
                 .Filter("valid_to_season", "gte", season),
             cancellationToken: cancellationToken
         );
+
+        await Task.WhenAll(resultsTask, systemsTask, ratingsTask);
+        var results = await resultsTask;
+        var systemRows = await systemsTask;
         var systems = systemRows
             .Data.Select(row =>
             {
@@ -199,41 +180,9 @@ public sealed class SeasonInsightsService(
             results,
             systems
         );
-        return await WithRatingsAsync(insights, season, category, cancellationToken);
-    }
-
-    /// <summary>Each peak performance with the rider's season rating, when the ranking has it.</summary>
-    private async Task<SeasonInsightsDto> WithRatingsAsync(
-        SeasonInsightsDto insights,
-        int season,
-        string category,
-        CancellationToken cancellationToken
-    )
-    {
-        if (ranking is null || insights.PeakPerformances.Count == 0)
+        var ratings = await ratingsTask;
+        if (ratings.Count == 0 || insights.PeakPerformances.Count == 0)
             return insights;
-        Dictionary<long, decimal?> ratings;
-        try
-        {
-            var response = await ranking.ListRankingAsync(
-                new Microsoft.AspNetCore.Http.QueryCollection(
-                    new Dictionary<string, Microsoft.Extensions.Primitives.StringValues>
-                    {
-                        ["season"] = season.ToString(CultureInfo.InvariantCulture),
-                        ["category"] = category,
-                        ["page"] = "1",
-                        ["pageSize"] = RatingRiders.ToString(CultureInfo.InvariantCulture),
-                    }
-                ),
-                cancellationToken
-            );
-            ratings = response.Items.ToDictionary(rider => rider.RiderId, rider => rider.Rating);
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            // Without the ranking the rest of the insights still stand; the peaks go unrated.
-            return insights;
-        }
         return insights with
         {
             PeakPerformances = insights
@@ -245,6 +194,153 @@ public sealed class SeasonInsightsService(
                 )
                 .ToArray(),
         };
+    }
+
+    private async Task<Dictionary<long, decimal?>> ReadRatingsAsync(
+        int season,
+        string category,
+        CancellationToken token
+    )
+    {
+        if (ranking is null)
+            return [];
+        try
+        {
+            return await ranking.SeasonRatingsAsync(season, category, RatingRiders, token);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        { // Optional enrichment: the charts remain available if the ranking is down.
+            return [];
+        }
+    }
+
+    private async Task<List<InsightResult>> ReadResultsAsync(
+        InsightSession[] sessions,
+        CancellationToken cancellationToken
+    )
+    {
+        if (sessions.Length == 0)
+            return [];
+        if (sessions.Length <= 150)
+        {
+            try
+            {
+                var inputs = await supabase.RpcAsync(
+                    "get_season_insights_inputs",
+                    new JsonObject
+                    {
+                        ["p_session_ids"] = new JsonArray(
+                            sessions.Select(s => (JsonNode?)JsonValue.Create(s.Id)).ToArray()
+                        ),
+                    },
+                    SupabaseRole.Anon,
+                    cancellationToken
+                );
+                if (
+                    inputs is JsonObject package
+                    && package.Int("v") == 1
+                    && package.Array("r") is { } rows
+                    && package.Array("d") is { } riders
+                )
+                    return DecodeResults(rows, riders);
+            }
+            catch (SupabaseApiException ex)
+                when (ex.StatusCode == 404
+                    && ex.ResponseBody.Contains("PGRST202", StringComparison.Ordinal)
+                )
+            { /* Older databases use the source read below. */
+            }
+        }
+        var results = new List<InsightResult>();
+        foreach (var batch in sessions.Chunk(IdBatch))
+        {
+            for (var offset = 0; ; offset += PageSize)
+            {
+                var page = await supabase.GetAsync(
+                    new SupabaseQuery("results")
+                        .Select(
+                            "id,session_id,rider_id,position,race_time_ms,status,is_classified,"
+                                + "riders(first_name,last_name,nation),"
+                                + "time_splits(split_index,race_time),"
+                                + "result_points(points_system_id,points_awarded)"
+                        )
+                        .In(
+                            "session_id",
+                            batch.Select(session =>
+                                session.Id.ToString(CultureInfo.InvariantCulture)
+                            )
+                        )
+                        .Order("id", descending: false)
+                        .Limit(PageSize)
+                        .Offset(offset),
+                    cancellationToken: cancellationToken
+                );
+                results.AddRange(page.Data.Select(ToResult).OfType<InsightResult>());
+                if (page.Data.Count < PageSize)
+                    break;
+            }
+        }
+        return results;
+    }
+
+    // get_season_insights_inputs v1: d contains rider identities; r lists runs with their own splits and point awards.
+    internal static List<InsightResult> DecodeResults(JsonArray rows, JsonArray riders)
+    {
+        var names = riders
+            .OfType<JsonArray>()
+            .ToDictionary(
+                row => Long(row[0]?.ToString()),
+                row =>
+                    (
+                        new JsonObject
+                        {
+                            ["first_name"] = row[1]?.ToString(),
+                            ["last_name"] = row[2]?.ToString(),
+                        }.DisplayName(),
+                        Nation: row[3]?.ToString()
+                    )
+            );
+        var results = new List<InsightResult>(rows.Count);
+        foreach (var row in rows.OfType<JsonArray>())
+        {
+            var id = Long(row[0]?.ToString());
+            var riderId = Long(row[2]?.ToString());
+            if (id == 0 || riderId == 0)
+                continue;
+            var (name, nation) = names.GetValueOrDefault(riderId, ("Unknown rider", null));
+            var splits = new Dictionary<int, int>();
+            foreach (var split in (row[7] as JsonArray)?.OfType<JsonArray>() ?? [])
+                if (
+                    split[0]?.GetValue<int>() is > 0 and var index
+                    && split[1]?.GetValue<int>() is > 0 and var time
+                )
+                    splits.TryAdd(index, time);
+            var points =
+                (row[8] as JsonArray)
+                    ?.OfType<JsonArray>()
+                    .Select(award => new InsightPoints(
+                        Long(award[0]?.ToString()),
+                        award[1]?.GetValue<decimal>() ?? 0
+                    ))
+                    .ToArray()
+                ?? [];
+            results.Add(
+                new InsightResult(
+                    id,
+                    Long(row[1]?.ToString()),
+                    riderId,
+                    name,
+                    nation,
+                    row[3]?.GetValue<int>(),
+                    row[4]?.GetValue<int>(),
+                    row[5]?.ToString(),
+                    row[6]?.GetValue<bool>(),
+                    splits,
+                    points
+                )
+            );
+        }
+        return results;
     }
 
     private static InsightResult? ToResult(JsonObject row)

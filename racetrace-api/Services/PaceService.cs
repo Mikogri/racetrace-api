@@ -147,7 +147,8 @@ public sealed class PaceService
 
     internal IReadOnlyList<RiderSessionPaceObservation> CalculateSessionPaceObservations(
         IReadOnlyList<PacePrecomputedSessionData> sessions,
-        string? riderId = null
+        string? riderId = null,
+        bool includeUnscored = false
     )
     {
         return _paceCalculator
@@ -170,7 +171,7 @@ public sealed class PaceService
                 session.Run.RiderId,
                 _paceCalculator.CalculatePrecomputedSession(session)
             ))
-            .Where(observation => observation.Result.Pace.HasValue)
+            .Where(observation => includeUnscored || observation.Result.Pace.HasValue)
             .ToArray();
     }
 

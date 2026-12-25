@@ -467,7 +467,8 @@ public sealed class DomainQueryService
         string? nation = null,
         SupabaseRole role = SupabaseRole.Anon,
         CancellationToken cancellationToken = default,
-        bool includeSplits = true
+        bool includeSplits = true,
+        bool allowPartial = false
     ) =>
         _rankingPackages.ReadAsync(
             sessions,
@@ -475,7 +476,8 @@ public sealed class DomainQueryService
             nation,
             role,
             cancellationToken,
-            includeSplits
+            includeSplits,
+            allowPartial
         );
 
     internal static bool MatchesRankingRider(
